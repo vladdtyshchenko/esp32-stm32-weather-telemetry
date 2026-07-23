@@ -1,0 +1,20 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build (CMake)",
+      "type": "shell",
+      "command": "cmake --build --preset Debug",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Flash only",
+      "type": "shell",
+      "command": "openocd -f interface/stlink.cfg -f target/stm32f4x.cfg -c \"program build/Debug/stm32-hub.elf verify reset exit\"",
+      "options": { "cwd": "${workspaceFolder}" },
+      "dependsOn": "Build (CMake)",
+      "problemMatcher": []
+    }
+  ]
+}
