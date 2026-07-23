@@ -4,8 +4,9 @@
 
 ## Поточний стан
 
-- Стадія: `docs/vision.md` зафіксовано, `docs/spec.md` ще не написано
-- Наступний крок: нова сесія в цій директорії → скласти `docs/spec.md` через grill/brainstorming скіли (вхід — `docs/vision.md`) → вивести мілстоуни (перші — інфраструктурні: STM32 toolchain, скелети обох плат, CI)
+- Стадія: `docs/spec.md` написано (2026-07-23, grill-сесія поверх vision) — архітектура, контракти (пакет, радіо-конфіг, SD-лог, таймінги), обробка відмов, мапа з 11 мілстоунів. Vision відтепер лише історичний контекст.
+- Ключові рішення спеки: FreeRTOS-хаб; 11-байтний fixed-point пакет (magic/version/seq/CRC8); спільна бібліотека `firmware/common/telemetry` (ESP32 + STM32 + host-тести); час = uptime хаба; CSV-лог файл-на-ребут; свої драйвери NRF24+ST7735, FatFS — middleware; GoogleTest + 3 CI-джоби; graceful degradation SD.
+- Наступний крок: мілстоун 1 — repo scaffold + CI-скелет (три зелені джоби на порожніх проєктах), у feature-гілці → PR → merge (див. `spec.md` розділ 9).
 
 ## Примітка
 

@@ -1,0 +1,240 @@
+# Specification — Wireless Weather Telemetry (ESP32 + STM32)
+
+Source of truth for architecture and contracts. Derived from `docs/vision.md` through a
+grilling session (2026-07-23). Milestones are derived from the map at the end of this
+document; implementation details (pins, registers, exact library versions) are decided
+per milestone, not here.
+
+## 1. Overview
+
+A two-MCU wireless telemetry system, modeled on a realistic embedded pattern:
+remote sensor node → base station with local display and logging.
+
+- **ESP32 (sensor node)** — reads temperature and pressure from a BMP280, transmits
+  packets over an NRF24L01 radio link.
+- **STM32 (hub)** — receives packets over NRF24L01, shows live values and link status
+  on a TFT (ST7735S 128x160), periodically logs snapshots to a microSD card.
+
+Hardware: ESP32 DevKit V1, NUCLEO-F401RE, 2× NRF24L01 (2.4 GHz), BMP280,
+ST7735S 1.8" TFT (SPI), microSD SPI module.
+
+## 2. System architecture
+
+### 2.1 Sensor node (ESP32)
+
+- PlatformIO, Arduino framework, ecosystem libraries (RF24 for the radio, an
+  ecosystem driver for BMP280). The node is intentionally the "thin" side.
+- Loop: every `SENSOR_INTERVAL` read BMP280 → build packet → `radio.write()` with
+  hardware auto-ack (Enhanced ShockBurst).
+- On failed delivery (no ACK after hardware retries): increment a local failure
+  counter and wait for the next scheduled cycle. No software retries, no buffering
+  in MVP (buffering is the post-MVP store-and-forward feature).
+
+### 2.2 Hub (STM32)
+
+- NUCLEO-F401RE, FreeRTOS (CMSIS_V2), CubeMX (.ioc, peripheral config only) +
+  CMake + arm-none-eabi-gcc. Continues the established convention: own C++ classes
+  on top of HAL, thin orchestrator.
+- Task decomposition (names indicative, priorities decided at implementation):
+  - **radioRx** — event-driven packet reception, validation, publishes the latest
+    sample + link statistics.
+  - **display** — periodic TFT refresh from the latest published state.
+  - **sdLogger** — writes one log row every `LOG_INTERVAL`; owns all FatFS calls
+    so SD latency never blocks reception or rendering.
+- Tasks communicate via queues / a guarded snapshot of "latest state" (exact
+  mechanism decided at the FreeRTOS-skeleton milestone).
+- Three SPI devices (NRF24, TFT, SD). Bus topology (shared bus + CS management vs
+  separate SPI peripherals) is an implementation decision at the respective
+  milestones; the spec only fixes that arbitration must not let SD latency stall
+  radio reception (guaranteed by task decomposition).
+- UART (ST-Link VCP) is the debug/observability channel throughout, reusing the
+  queue-based logger pattern from `rtos_stabilizer`.
+
+### 2.3 Driver scope (what is hand-written vs taken)
+
+| Component | Approach |
+|---|---|
+| NRF24L01 on STM32 | **Own C++ driver, register-level** — the centerpiece of the hub side |
+| ST7735S on STM32 | **Own C++ driver, MVP scope**: init sequence, fill/rect, bitmap-font text with RGB565 foreground/background colors |
+| SD/FAT on STM32 | **FatFS as CubeMX middleware** + own thin `diskio` SPI glue + own logger wrapper class |
+| NRF24L01 on ESP32 | Ecosystem RF24 library (deliberate asymmetry: node uses the ecosystem, hub is written from registers up) |
+| BMP280 on ESP32 | Ecosystem driver library |
+
+## 3. Contracts
+
+### 3.1 Shared library `firmware/common/telemetry/`
+
+Single source of truth for everything both firmwares must agree on. Pure portable
+C++ (no HAL/Arduino includes, no dynamic allocation). Three consumers:
+
+1. ESP32 firmware (via PlatformIO `lib_extra_dirs`)
+2. STM32 firmware (via CMake `add_subdirectory`)
+3. Host-side unit tests (native build in CI)
+
+Contents: telemetry packet (layout + serialize/deserialize/validate + CRC8) and
+radio configuration constants.
+
+### 3.2 Telemetry packet
+
+Fixed-size packed binary struct, little-endian, 11 bytes total (NRF24 payload
+limit is 32):
+
+| Field | Type | Bytes | Purpose |
+|---|---|---|---|
+| `magic` | `uint8` | 1 | reject garbage / foreign packets on the air |
+| `version` | `uint8` | 1 | protocol evolution without breaking changes |
+| `seq` | `uint16` | 2 | TX counter → hub derives loss and node restarts |
+| `temp_c_x100` | `int16` | 2 | temperature in 1/100 °C (fixed-point, no floats in the contract) |
+| `pressure_pa` | `uint32` | 4 | pressure in Pa, as produced by BMP280 |
+| `crc8` | `uint8` | 1 | application-level integrity |
+
+Design notes:
+
+- Fixed-point instead of float: contract independent of float ABI/representation,
+  trivially unit-testable on host.
+- Application CRC8 on top of the radio's hardware CRC16 is deliberate: it catches
+  *logical* mismatches (version skew, foreign transmitter on the same
+  channel/address) and is exactly the hardware-independent logic CI exercises.
+- No `node_id`: multi-node is not planned even post-MVP; `version` provides the
+  extension path (YAGNI).
+
+### 3.3 Radio configuration (part of the contract)
+
+Both sides must match exactly, so these live in
+`firmware/common/telemetry/radio_config.h` — mismatch is impossible by
+construction. Nominal values (tunable during implementation without changing the
+contract):
+
+- Channel: **108** (2.508 GHz, above the Wi-Fi band)
+- Data rate: **1 Mbps** (compatible with non-plus NRF24L01 modules; switching to
+  250 kbps for sensitivity is a documented experiment once the link works)
+- Payload: **fixed size, `sizeof(TelemetryPacket)`** — no dynamic payload
+- Auto-ack: **on**; hardware retries: 15, retry delay ~500 µs (Enhanced ShockBurst)
+- Pipe address: 5-byte constant in the same header
+
+### 3.4 Timing constants
+
+Named constants; nominal values tunable at implementation:
+
+| Constant | Nominal | Meaning |
+|---|---|---|
+| `SENSOR_INTERVAL` | 2 s | node: measure + transmit period |
+| `STALE_THRESHOLD` | 3 × `SENSOR_INTERVAL` (6 s) | hub: link considered stale after this silence (two consecutive losses tolerated) |
+| `LOG_INTERVAL` | 10 s | hub: SD log row period |
+
+### 3.5 Time source
+
+MVP: **hub uptime** (seconds since hub boot) is the only timebase; there is no
+real clock in the system. Log timestamps and `age` values are uptime-relative.
+Post-MVP option: NTP over Wi-Fi on the ESP32 with an epoch field added to the
+packet (via `version` bump) — the only source of real time in this system.
+
+### 3.6 SD log format
+
+- CSV with a header row; the logger writes a periodic *snapshot of the latest
+  received state* every `LOG_INTERVAL` (not one row per packet):
+
+  ```
+  uptime_s,temp_c,pressure_pa,seq,age_s
+  127,23.45,99612,412,1
+  ```
+
+- `temp_c` is decimal (converted from fixed-point on the hub) — the log is for
+  humans/analysis.
+- `seq` — last received packet number: loss and node restarts are visible from
+  the log alone.
+- `age_s` — seconds since the last received packet: a row honestly says whether
+  data is fresh or the node is silent, instead of silently repeating stale values.
+- File naming: **one file per hub boot**, `LOG_NNNN.CSV` (incremented by scanning
+  the card) — uptime is monotonic within a file.
+- Flush policy: `f_sync()` after every row — at this rate it is cheap, and a
+  power cut loses at most one row.
+
+## 4. Display (MVP UI)
+
+128x160 color TFT, three zones, no graphs:
+
+1. **Values** — temperature and pressure, large font.
+2. **Link status** — `OK` / `STALE (Ns)` derived from `STALE_THRESHOLD`; the
+   screen never presents stale data as fresh. Color-coded: green OK, red STALE.
+3. **Service line** — received-packet counter, loss % (derived from `seq` gaps),
+   SD status (`SD:OK` / `SD:ERR`).
+
+RGB565 colored text (foreground/background) is part of the ST7735 driver scope
+from the start; the UI uses color semantically, not decoratively.
+
+## 5. Failure handling
+
+| Failure | Behavior |
+|---|---|
+| Node: `radio.write()` returns false (no ACK) | Count it, wait for the next `SENSOR_INTERVAL` cycle. No extra retries (hardware already did 15), no buffering in MVP |
+| Hub: no valid packet for `STALE_THRESHOLD` | UI shows `STALE (Ns)` in red; log rows carry growing `age_s` |
+| Hub: garbage/foreign packet | Rejected by `magic`/`version`/CRC8 validation; counted, not displayed |
+| Hub: SD absent / mount fails / write error | **Graceful degradation**: radio and display unaffected (independent tasks), service line shows `SD:ERR`, logger retries mount once per `LOG_INTERVAL` — reinserted card recovers automatically |
+
+Telemetry-first philosophy: live data on screen matters more than the archive;
+no SD failure may stall reception or rendering.
+
+## 6. MVP / post-MVP boundary
+
+**MVP:** everything above.
+
+**Post-MVP (documented, does not block MVP):**
+
+- Store-and-forward: on failed delivery, buffer readings on a node-side SD module
+  instead of dropping them.
+- Power management: ESP32 deep sleep between measurements.
+- NTP time: Wi-Fi + epoch in the packet (`version` bump), real timestamps in logs.
+- 250 kbps radio experiment (sensitivity vs the 1 Mbps compatibility default).
+
+Explicitly out of scope: history graphs on the TFT (pure rendering, no new
+concept), multi-node support.
+
+## 7. Testing & CI
+
+- **Host-side unit tests**: GoogleTest (via CMake `FetchContent` + CTest) over
+  `firmware/common/telemetry/` — serialize/deserialize round-trip, CRC8 vectors,
+  rejection of corrupted/truncated/foreign packets, version handling.
+- **CI (GitHub Actions)**: one workflow, three independent jobs, triggered on
+  push and PRs to main:
+  1. `build-esp32` — `pio run` in `firmware/esp32-sensor-node`
+  2. `build-stm32` — CMake + arm-none-eabi-gcc (ARM's official release) in `firmware/stm32-hub`
+  3. `host-tests` — native CMake/CTest/GoogleTest run over `firmware/common/`
+- No flashing/HIL in CI (no hardware attached); on-target verification is manual,
+  per milestone, as in the course convention.
+
+## 8. Repository layout
+
+```
+embedded-porfolio/
+├── README.md               — portfolio facade (final milestone)
+├── docs/
+│   ├── vision.md           — historical context (superseded by this spec)
+│   ├── spec.md             — this document
+│   └── status.md           — current-state cursor, read first every session
+├── firmware/
+│   ├── common/telemetry/   — shared contract library (pure C++)
+│   ├── esp32-sensor-node/  — PlatformIO project
+│   └── stm32-hub/          — CubeMX .ioc + CMake project
+├── test/                   — host-side unit tests for common/
+└── .github/workflows/ci.yml
+```
+
+## 9. Milestone map
+
+One milestone = one new concept, verified in isolation (convention proven in
+`servo_pid` / `rtos_stabilizer`). Each milestone is a feature branch → PR →
+self-review → merge. Order follows contract dependencies; detailed planning
+(pins, steps) happens at the start of each milestone.
+
+1. **Repo scaffold + CI skeleton** — empty projects, three green CI jobs
+2. **STM32 toolchain** — CubeMX→CMake, blink, Cortex-Debug proven (new convention de-risked)
+3. **ESP32 skeleton** — PlatformIO project, BMP280 readings in serial
+4. **`common/telemetry`** — packet + CRC8 + GoogleTest in CI (contract exists and is tested before any radio)
+5. **Radio link** — RF24 on ESP32 → own NRF24 driver on STM32, received packets in UART log
+6. **FreeRTOS skeleton on hub** — tasks/queues/priorities, radio reception moves into a task
+7. **ST7735 driver** — init, fill/rect, colored text; verified with a test screen, no telemetry yet
+8. **radioRx + display integration** — live telemetry on the TFT
+9. **STALE logic + link statistics** — age, counters, loss %, color-coded status
+10. **SD logger** — FatFS/diskio, logger task, file-per-boot, graceful degradation
+11. **Polish** — README with photos/demo, final docs pass
