@@ -4,11 +4,11 @@
 
 ## Поточний стан
 
-- Стадія: мілстоун 1 (repo scaffold + CI skeleton) змерджено в `main` (PR #1, 2026-07-23). Репозиторій на GitHub: `vladdtyshchenko/esp32-stm32-weather-telemetry` (приватний, зробити публічним при відправці резюме).
-- Що зроблено: структура директорій за `spec.md` §8 (`firmware/common/telemetry`, `firmware/esp32-sensor-node`, `firmware/stm32-hub` — свідомо порожні заглушки, `.gitkeep`; реальні PlatformIO/CubeMX-проєкти приходять на мілстоунах 3/2, не автогенеруються заздалегідь); `test/` — робочий GoogleTest-скелет (CMake `FetchContent`, тег `v1.15.2`); `.github/workflows/ci.yml` з job `host-tests` (зелений і на PR, і на `main`).
-- Відоме й прийняте відхилення від букви спеки: мілстоун 1 у `spec.md` §9 описаний як "three green CI jobs" — зараз реально зелений лише один (`host-tests`); `build-esp32`/`build-stm32` з'являться разом з мілстоунами 3/2, коли буде що збирати. Рішення свідоме, `spec.md` не редагували.
-- Локальний тулінг розробника: `cmake` і `gh` (CLI) встановлені й авторизовані. `arm-none-eabi-gcc` і `platformio` — ще ні, ставляться саме на мілстоунах 2/3, де вперше реально знадобляться.
-- Наступний крок: мілстоун 2 — STM32 toolchain (CubeMX→CMake, blink, Cortex-Debug proven), нова feature-гілка. `.ioc` + CMake-проєкт створює власник сам через CubeMX/IDE (див. `spec.md` розділ 9, п.2).
+- Стадія: мілстоун 2 (STM32 toolchain) завершено на гілці `milestone-2-stm32-toolchain`, готовий до PR і мержу в `main`.
+- Що зроблено: CubeMX → CMake проєкт у `firmware/stm32-hub/` (NUCLEO-F401RE, Toolchain/IDE: CMake, не CubeIDE); GPIO-логіка (LD2/PA5 перемикається по кнопці B1/PC13) перевірена на реальній платі двома шляхами — дебаг-сесія (Cortex-Debug, F5, брейкпоінт спрацював) і окрема заливка без дебагера (VS Code task "Flash only" через `openocd ... program ... reset exit`, шорткат F6). `build-stm32` job доданий у CI (CMake + ARM's official toolchain release 14.2.Rel1 + Ninja); локально еквівалентні команди (`cmake --preset Debug && cmake --build --preset Debug`) пройшли, сам job у GitHub Actions ще не запускався — підтвердиться при відкритті PR.
+- Відоме відхилення від spec.md §9 ("three green CI jobs") звужується: тепер 2/3 реальні (`host-tests`, `build-stm32`), `build-esp32` з'явиться на мілстоуні 3.
+- Локальний тулінг розробника: `cmake`, `gh`, `arm-none-eabi-gcc` (Arm GNU Toolchain 14.2.Rel1, офіційна ARM-збірка), `OpenOCD`, розширення VS Code Cortex-Debug + CMake Tools — все встановлено й перевірено. `platformio` — ще ні, ставиться на мілстоуні 3.
+- Наступний крок: мілстоун 3 — ESP32 skeleton (PlatformIO проєкт, BMP280-покази в serial), нова feature-гілка. Сам PlatformIO-проєкт створює власник через IDE (див. spec.md розділ 9, п.3).
 
 ## Примітка
 
