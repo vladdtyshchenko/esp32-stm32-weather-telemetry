@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # build-esp32 arrives with the "ESP32 skeleton" milestone, once a real
+  # PlatformIO project exists in firmware/esp32-sensor-node/.
+  # build-stm32 arrives with the "STM32 toolchain" milestone, once a real
+  # CubeMX->CMake project exists in firmware/stm32-hub/.
+
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        working-directory: test
+        run: cmake -S . -B build
+      - name: Build
+        working-directory: test
+        run: cmake --build build
+      - name: Run tests
+        working-directory: test/build
+        run: ctest --output-on-failure
