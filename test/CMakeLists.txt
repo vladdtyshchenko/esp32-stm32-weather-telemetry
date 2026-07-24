@@ -16,12 +16,11 @@ FetchContent_MakeAvailable(googletest)
 enable_testing()
 include(GoogleTest)
 
-# Scaffold smoke test proving GoogleTest + CTest wiring works in CI. Real
-# coverage of firmware/common/telemetry/ arrives with the "common/telemetry"
-# milestone.
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../firmware/common/telemetry ${CMAKE_CURRENT_BINARY_DIR}/telemetry)
+
 add_executable(telemetry_tests
-    smoke_test.cpp
+    telemetry_packet_test.cpp
 )
-target_link_libraries(telemetry_tests PRIVATE gtest_main)
+target_link_libraries(telemetry_tests PRIVATE gtest_main telemetry)
 
 gtest_discover_tests(telemetry_tests)
