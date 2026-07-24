@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <Adafruit_BMP280.h>
+#include "telemetry_packet.h"
 
 namespace {
   constexpr uint32_t kSensorIntervalMs = 2000;  // spec.md §3.4 SENSOR_INTERVAL
