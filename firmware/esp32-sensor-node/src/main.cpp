@@ -1,6 +1,8 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <Adafruit_BMP280.h>
+// No usage yet — forces PlatformIO's Library Dependency Finder to build
+// common/telemetry now; real usage arrives with the Radio-link milestone.
 #include "telemetry_packet.h"
 
 namespace {

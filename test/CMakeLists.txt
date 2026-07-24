@@ -16,13 +16,11 @@ FetchContent_MakeAvailable(googletest)
 enable_testing()
 include(GoogleTest)
 
-set(TELEMETRY_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../firmware/common/telemetry)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../firmware/common/telemetry ${CMAKE_CURRENT_BINARY_DIR}/telemetry)
 
 add_executable(telemetry_tests
     telemetry_packet_test.cpp
-    ${TELEMETRY_DIR}/telemetry_packet.cpp
 )
-target_include_directories(telemetry_tests PRIVATE ${TELEMETRY_DIR})
-target_link_libraries(telemetry_tests PRIVATE gtest_main)
+target_link_libraries(telemetry_tests PRIVATE gtest_main telemetry)
 
 gtest_discover_tests(telemetry_tests)
