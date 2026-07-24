@@ -3,7 +3,8 @@
 #include <Adafruit_BMP280.h>
 
 namespace {
-  constexpr uint32_t kSensorIntervalMs = 2000;
+  constexpr uint32_t kSensorIntervalMs = 2000;  // spec.md §3.4 SENSOR_INTERVAL
+  constexpr uint32_t kHaltLoopDelayMs = 1000;  // sensor init failed, block forever
   constexpr uint8_t kBmp280Address = 0x76;
   constexpr int kSdaPin = 21;
   constexpr int kSclPin = 22;
@@ -18,7 +19,7 @@ void setup() {
   if (!bmp.begin(kBmp280Address)) {
     Serial.println("BMP280 not found");
     while (true) {
-      delay(1000);
+      delay(kHaltLoopDelayMs);
     }
   }
 }
