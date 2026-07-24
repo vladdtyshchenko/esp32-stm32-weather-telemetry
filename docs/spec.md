@@ -76,7 +76,7 @@ radio configuration constants.
 
 ### 3.2 Telemetry packet
 
-Fixed-size packed binary struct, little-endian, 11 bytes total (NRF24 payload
+Fixed-size binary layout, little-endian, 11 bytes total (NRF24 payload
 limit is 32):
 
 | Field | Type | Bytes | Purpose |
@@ -97,6 +97,10 @@ Design notes:
   channel/address) and is exactly the hardware-independent logic CI exercises.
 - No `node_id`: multi-node is not planned even post-MVP; `version` provides the
   extension path (YAGNI).
+- The in-memory `TelemetryPacket` struct is intentionally **not** `packed`;
+  the wire layout is defined explicitly by `serialize()`/`deserialize()`,
+  not by struct layout. Use `kPacketSize` (not `sizeof(TelemetryPacket)`)
+  for buffer/payload sizing.
 
 ### 3.3 Radio configuration (part of the contract)
 
@@ -108,7 +112,7 @@ contract):
 - Channel: **108** (2.508 GHz, above the Wi-Fi band)
 - Data rate: **1 Mbps** (compatible with non-plus NRF24L01 modules; switching to
   250 kbps for sensitivity is a documented experiment once the link works)
-- Payload: **fixed size, `sizeof(TelemetryPacket)`** — no dynamic payload
+- Payload: **fixed size, `kPacketSize` (11 bytes)** — no dynamic payload
 - Auto-ack: **on**; hardware retries: 15, retry delay ~500 µs (Enhanced ShockBurst)
 - Pipe address: 5-byte constant in the same header
 

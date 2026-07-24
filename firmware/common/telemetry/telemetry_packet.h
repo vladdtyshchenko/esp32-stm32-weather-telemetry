@@ -7,6 +7,9 @@ namespace telemetry {
 
 constexpr uint8_t kMagic = 0xA5;
 constexpr uint8_t kProtocolVersion = 1;
+// Wire size of a serialized packet. NOT sizeof(TelemetryPacket) — the
+// struct isn't packed (see serialize()/deserialize()); use this constant
+// for buffer sizes and the radio payload length.
 constexpr size_t kPacketSize = 11;
 
 struct TelemetryPacket {
