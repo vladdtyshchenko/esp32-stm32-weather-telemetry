@@ -3,7 +3,6 @@
 #include "main.h"
 #include "telemetry_packet.h"
 
-
 class Nrf24Receiver {
 public:
     Nrf24Receiver(SPI_HandleTypeDef* hspi,
@@ -21,8 +20,8 @@ public:
 
 private:
     SPI_HandleTypeDef* hspi_;
-    GPIO_TypeDef* cePort_; 
-    uint16_t cePin_; 
+    GPIO_TypeDef* cePort_;
+    uint16_t cePin_;
     GPIO_TypeDef* csnPort_;
     uint16_t csnPin_;
     bool readRegister(uint8_t reg, uint8_t* buf, size_t len);
