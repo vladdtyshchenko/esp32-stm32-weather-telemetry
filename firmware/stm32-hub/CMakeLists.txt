@@ -52,6 +52,9 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     nrf24/nrf24_receiver.cpp
     app/app.cpp
+    app/radio_rx_task.cpp
+    app/heartbeat_task.cpp
+    app/logger_task.cpp
 )
 
 # Add include paths
