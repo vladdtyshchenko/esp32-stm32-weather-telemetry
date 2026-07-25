@@ -33,7 +33,7 @@ void processIncomingPackets(void) {
 
 } // namespace
 
-void radio_rx_task_init(void) {
+void app_radio_rx_init(void) {
     if (!radio.init()) {
         app_log_direct("NRF24 not found\r\n");
         while (true) {
@@ -48,7 +48,7 @@ void app_radio_rx_task(void) {
     processIncomingPackets();
 }
 
-void radio_rx_task_handle_exti(uint16_t GPIO_Pin) {
+void app_radio_rx_handle_exti(uint16_t GPIO_Pin) {
     if (GPIO_Pin == NRF_IRQ_Pin_Pin) {
         osSemaphoreRelease(radioIrqSemHandle);
     }

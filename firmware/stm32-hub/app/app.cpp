@@ -1,13 +1,23 @@
 #include "app.h"
 
+#include "logger_task.h"
+#include "main.h"
 #include "radio_rx_task.h"
 
 void app_init(void) {
-    radio_rx_task_init();
+    app_radio_rx_init();
 }
 
 extern "C" void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
-    radio_rx_task_handle_exti(GPIO_Pin);
+    app_radio_rx_handle_exti(GPIO_Pin);
     // future EXTI-driven peripherals dispatch here too, e.g.:
     // sd_card_task_handle_exti(GPIO_Pin);
+}
+
+void app_handle_stack_overflow(const char* taskName) {
+    app_log_direct("STACK OVERFLOW: ");
+    app_log_direct(taskName);
+    app_log_direct("\r\n");
+    __disable_irq();
+    while (true) {}
 }

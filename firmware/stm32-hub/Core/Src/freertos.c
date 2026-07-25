@@ -25,6 +25,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "app.h"
 #include "heartbeat_task.h"
 #include "logger_task.h"
 #include "radio_rx_task.h"
@@ -99,11 +100,7 @@ void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName);
 void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName)
 {
   (void)xTask;
-  app_log_direct("STACK OVERFLOW: ");
-  app_log_direct((const char*)pcTaskName);
-  app_log_direct("\r\n");
-  __disable_irq();
-  while (1) {}
+  app_handle_stack_overflow((const char*)pcTaskName);
 }
 /* USER CODE END 4 */
 
