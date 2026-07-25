@@ -1,0 +1,6 @@
+{
+  "clangd.arguments": [
+    "--compile-commands-dir=build/Debug",
+    "--query-driver=/usr/local/bin/arm-none-eabi-g*"
+  ]
+}
