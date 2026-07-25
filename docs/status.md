@@ -4,9 +4,10 @@
 
 ## Поточний стан
 
-- Стадія: мілстоун 4 (`common/telemetry`) завершено на гілці `milestone-4-common-telemetry`, PR #4 відкрито, усі три CI job зелені (`host-tests`, `build-stm32`, `build-esp32`).
-- Що зроблено: `firmware/common/telemetry/telemetry_packet.{h,cpp}` — `TelemetryPacket` (11 байт, spec.md §3.2), ручне побайтне serialize/deserialize (без packed struct/memcpy — незалежно від compiler padding між ESP32/STM32 тулчейнами), бітовий CRC8 (CRC-8/SMBUS). 14 GoogleTest тестів (`test/telemetry_packet_test.cpp`) — round-trip, CRC8-вектор, truncated/foreign/corrupted/version-mismatch rejection. Підключено в усі три споживачі: host-тести (CMake), STM32 hub (CMake `add_subdirectory`, вперше увімкнено C++ у цьому проєкті), ESP32 node (PlatformIO `lib_extra_dirs`, поки лише wiring без реального використання пакета).
-- Наступний крок: мілстоун 5 — Radio link (RF24 на ESP32 → власний NRF24-драйвер на STM32), включно з `radio_config.h` (свідомо відкладений з мілстоуна 4) — нова feature-гілка.
+- Стадія: мілстоун 5 (Radio link) завершено на гілці `milestone-5-radio-link`, PR готується до відкриття.
+- Що зроблено: `firmware/common/telemetry/radio_config.h` — контракт радіо-конфігу (channel, data rate, auto-ack/retries, pipe address), спільний для обох прошивок. ESP32 (`firmware/esp32-sensor-node`): RF24 (ecosystem lib), TX-роль, будує `TelemetryPacket` з BMP280-показів щоцикл, `radio.write()` з лічильником відмов (без софтверних ретраїв). STM32 (`firmware/stm32-hub`): власний register-level NRF24-драйвер (`nrf24/nrf24_receiver.{h,cpp}`) поверх SPI1/HAL — ручні SPI-команди (`R_REGISTER`/`W_REGISTER`/`R_RX_PAYLOAD`), presence-check чіпа при ініціалізації, `FIFO_STATUS`-based drain при кількох пакетах у черзі. `app/app.{h,cpp}` — тонкий C++-шар, що конструює драйвер і друкує прийняті пакети в UART (VCP); `main.c` лишається тонким оркестратором (`app_init()`/`app_loop()`). Перевірено наживо на залізі: пакети з ESP32 видно в UART-логу хаба з коректними `seq`/`temp_c`/`pressure_pa`.
+- Відоме на майбутнє: NRF24 hardware auto-retry (втрачений ACK) може продублювати `seq` на прийомі — дедуплікація свідомо відкладена до мілстоуна 9 (задокументовано в `docs/spec.md` §3.2/§9).
+- Наступний крок: мілстоун 6 — FreeRTOS skeleton на хабі (tasks/queues/priorities), прийом радіо переноситься в task — нова feature-гілка.
 
 ## Примітка
 
