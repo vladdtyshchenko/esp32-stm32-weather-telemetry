@@ -5,7 +5,6 @@ extern "C" {
 #endif
 
 void app_init(void);
-void app_loop(void);
 
 #ifdef __cplusplus
 }

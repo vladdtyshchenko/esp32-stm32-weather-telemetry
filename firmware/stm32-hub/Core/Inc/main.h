@@ -57,6 +57,9 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define NRF_IRQ_Pin_Pin GPIO_PIN_7
+#define NRF_IRQ_Pin_GPIO_Port GPIOC
+#define NRF_IRQ_Pin_EXTI_IRQn EXTI9_5_IRQn
 #define NRF_CE_Pin GPIO_PIN_4
 #define NRF_CE_GPIO_Port GPIOB
 #define NRF_CSN_Pin GPIO_PIN_6
