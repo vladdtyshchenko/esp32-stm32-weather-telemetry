@@ -101,6 +101,12 @@ Design notes:
   the wire layout is defined explicitly by `serialize()`/`deserialize()`,
   not by struct layout. Use `kPacketSize` (not `sizeof(TelemetryPacket)`)
   for buffer/payload sizing.
+- `seq` also serves duplicate detection, not just loss: NRF24's hardware
+  auto-retry can redeliver the *same* packet if the node received the
+  packet fine but the ACK was lost on the way back (discovered during
+  milestone 5 hardware testing — the hub saw each `seq` arrive twice in
+  a row). The hub must treat a repeated `seq` as a duplicate, not a new
+  reading, when counting/displaying/logging (milestone 9).
 
 ### 3.3 Radio configuration (part of the contract)
 
@@ -239,6 +245,7 @@ self-review → merge. Order follows contract dependencies; detailed planning
 6. **FreeRTOS skeleton on hub** — tasks/queues/priorities, radio reception moves into a task
 7. **ST7735 driver** — init, fill/rect, colored text; verified with a test screen, no telemetry yet
 8. **radioRx + display integration** — live telemetry on the TFT
-9. **STALE logic + link statistics** — age, counters, loss %, color-coded status
+9. **STALE logic + link statistics** — age, counters, loss %, color-coded
+   status (also dedupe repeated `seq` from lost-ACK hardware retries — see §3.2)
 10. **SD logger** — FatFS/diskio, logger task, file-per-boot, graceful degradation
 11. **Polish** — README with photos/demo, final docs pass
