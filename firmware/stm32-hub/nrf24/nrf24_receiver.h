@@ -28,4 +28,5 @@ private:
     bool readRegister(uint8_t reg, uint8_t* buf, size_t len);
     bool writeRegister(uint8_t reg, const uint8_t* buf, size_t len);
     bool readPayload(uint8_t* buf);
+    bool sendCommand(uint8_t cmd);
 };

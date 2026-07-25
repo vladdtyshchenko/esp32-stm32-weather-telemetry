@@ -12,11 +12,12 @@
 namespace {
 
 constexpr uint32_t kInitFailHaltDelayMs = 1000;
+constexpr uint32_t kUartTimeoutMs = 100;
 
 Nrf24Receiver radio(&hspi1, NRF_CE_GPIO_Port, NRF_CE_Pin, NRF_CSN_GPIO_Port, NRF_CSN_Pin);
 
 void uartPrintLine(const char* line) {
-    HAL_UART_Transmit(&huart2, reinterpret_cast<const uint8_t*>(line), strlen(line), 100);
+    HAL_UART_Transmit(&huart2, reinterpret_cast<const uint8_t*>(line), strlen(line), kUartTimeoutMs);
 }
 
 } // namespace
