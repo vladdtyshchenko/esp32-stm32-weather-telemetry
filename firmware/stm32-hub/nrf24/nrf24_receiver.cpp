@@ -44,6 +44,11 @@ Nrf24Receiver::Nrf24Receiver(SPI_HandleTypeDef* hspi,
     : hspi_(hspi), cePort_(cePort), cePin_(cePin),
       csnPort_(csnPort), csnPin_(csnPin) {}
 
+// TODO: writeRegister/readRegister/readPayload/sendCommand below all
+// hand-roll the same CSN low -> SPI op -> CSN high bracket. A small RAII
+// guard (CSN low in ctor, high in dtor) would collapse this to one place
+// and make "forgot to raise CSN before an early return" impossible by
+// construction, not just something code review has to keep catching.
 bool Nrf24Receiver::writeRegister(uint8_t reg, const uint8_t* buf, size_t len) {
     uint8_t cmd = kCmdWriteReg | (reg & 0x1F);
     HAL_GPIO_WritePin(csnPort_, csnPin_, GPIO_PIN_RESET);
