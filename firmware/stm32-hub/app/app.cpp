@@ -13,11 +13,12 @@ void app_init(void) {
     // here explicitly and re-applied in StartRadioRxTask().
     app_radio_rx_disable_irq();
     // Display first: if app_radio_rx_init() halts below, the panel is already
-    // up and showing something rather than random GRAM content. The EXTI
-    // window this ordering used to guard is closed by the pair above - a
-    // packet landing during the ~545 ms of display bring-up now latches its
-    // edge in EXTI->PR and is delivered once StartRadioRxTask() enables the
-    // interrupt.
+    // up and showing something rather than random GRAM content. The ~545 ms of
+    // display bring-up no longer sits inside the EXTI window - the pair above
+    // shrinks it to the few MX_*_Init calls between MX_GPIO_Init() and
+    // app_init(). An edge landing in what is left costs nothing: releasing a
+    // null radioIrqSemHandle returns osErrorParameter, and the first drain in
+    // app_radio_rx_task() picks the packet up anyway.
     app_display_init();
     app_radio_rx_init();
 }

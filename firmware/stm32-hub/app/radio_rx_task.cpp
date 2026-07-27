@@ -24,6 +24,15 @@ constexpr uint32_t kInitFailHaltDelayMs = 1000;
 // for longer than the screen already admits to the user.
 constexpr uint32_t kIrqTimeoutMs = 6000;
 
+// The most urgent level from which osSemaphoreRelease() may still be called:
+// FreeRTOS traps anything numerically below
+// configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY, which FreeRTOSConfig.h sets to
+// 5. Re-applied here because app_radio_rx_disable_irq() undoes the enable
+// CubeMX generates in MX_GPIO_Init(), and both places must state the same
+// priority.
+constexpr uint32_t kRadioIrqPreemptPriority = 5;
+constexpr uint32_t kRadioIrqSubPriority = 0;
+
 Nrf24Receiver radio(&hspi1,
                     { NRF_CE_GPIO_Port,  NRF_CE_Pin  },
                     { NRF_CSN_GPIO_Port, NRF_CSN_Pin });
@@ -87,6 +96,6 @@ void app_radio_rx_disable_irq(void) {
 }
 
 void app_radio_rx_enable_irq(void) {
-    HAL_NVIC_SetPriority(EXTI9_5_IRQn, 5, 0);
+    HAL_NVIC_SetPriority(EXTI9_5_IRQn, kRadioIrqPreemptPriority, kRadioIrqSubPriority);
     HAL_NVIC_EnableIRQ(EXTI9_5_IRQn);
 }
