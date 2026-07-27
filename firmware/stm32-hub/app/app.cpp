@@ -6,7 +6,7 @@
 #include "display_task.h"
 
 void app_init(void) {
-    // Display first: its ~590 ms of datasheet-mandated waits must not sit
+    // Display first: its ~545 ms of bring-up must not sit
     // between the radio going live (CE high) and the scheduler creating
     // radioIrqSemHandle. See the drain in app_radio_rx_task() for why a
     // packet landing in that window used to be unrecoverable.

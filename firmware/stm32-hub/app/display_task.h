@@ -5,7 +5,7 @@ extern "C" {
 #endif
 
 // Creates the panel and draws the milestone-7 test screen. Called from
-// app_init(), before osKernelStart() - the ~390 ms of datasheet waits in
+// app_init(), before osKernelStart() - the ~510 ms of datasheet waits in
 // St7735Display::init() run on HAL_Delay, with no scheduler to starve.
 void app_display_init(void);
 

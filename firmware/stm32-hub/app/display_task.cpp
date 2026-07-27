@@ -42,8 +42,9 @@ void drawTestScreen(void) {
     display.drawText(61, 40, "G", D::kGreen, D::kBlack, 2);
     display.drawText(99, 40, "B", D::kBlue,  D::kBlack, 2);
 
-    // Scaled text, plus text hard against both extremes: catches off-by-one
-    // in setAddressWindow and in the drawText bounds check.
+    // Scaled text, plus text flush against the border in both corners: a
+    // one-pixel error in setAddressWindow shows up as a gap or an overlap
+    // against a line whose position is already known to be right.
     display.drawText(8, 62, "ST7735S", D::kWhite, D::kBlack, 2);
     // Non-black background over a filled band. Until now every string drew
     // bg equal to the cleared screen, leaving half of spec 2.3's "RGB565
@@ -53,8 +54,12 @@ void drawTestScreen(void) {
     display.drawText(14, 114, "BG", D::kWhite, D::kBlue, 2);
     display.drawText(62, 114, "OK", D::kBlack, D::kGreen, 2);
 
-    display.drawText(2, 2, "TL", D::kGreen, D::kBlack);
-    display.drawText(D::kWidth - 14, D::kHeight - 9, "BR", D::kGreen, D::kBlack);
+    // Both strings sit one pixel inside the border: two glyphs at scale 1 are
+    // 12 x 7, so "BR" occupies 115..126 / 152..158 against border lines at
+    // x=127 and y=159. Touching the border itself would overwrite the very
+    // pixels the offset test depends on.
+    display.drawText(1, 1, "TL", D::kGreen, D::kBlack);
+    display.drawText(D::kWidth - 13, D::kHeight - 8, "BR", D::kGreen, D::kBlack);
 }
 
 } // namespace

@@ -26,8 +26,14 @@ constexpr uint8_t kFifoStatusRxEmpty = 0x01;
 constexpr uint8_t kStatusClearAll    = 0x70; // RX_DR|TX_DS|MAX_RT
 constexpr uint8_t kStatusClearRxDr   = 0x40;
 
-// CONFIG: PWR_UP | PRIM_RX | EN_CRC | CRCO(16-bit)
-constexpr uint8_t kConfigValue = 0x0F;
+// CONFIG: PWR_UP | PRIM_RX | EN_CRC | CRCO(16-bit), and MASK_TX_DS |
+// MASK_MAX_RT so only RX_DR can drive the IRQ line. Neither of those two
+// should assert in PRX without ACK payloads, but the IRQ pin is a latched
+// level that receive() only ever clears for RX_DR (0x40) - so if one of them
+// ever did latch, IRQ would stay low, EXTI would never see another falling
+// edge, and radioRxTask would block for good. Masking them at the source
+// costs nothing and closes that path.
+constexpr uint8_t kConfigValue = 0x3F;
 // EN_AA / EN_RXADDR: pipe 1 only (the only pipe this design uses)
 constexpr uint8_t kPipe1Enabled  = 0x02;
 constexpr uint8_t kPipe1Disabled = 0x00;

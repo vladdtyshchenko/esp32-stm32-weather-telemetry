@@ -75,7 +75,8 @@ bool St7735Display::init() {
     // HAL_Delay adds an extra tick internally to guarantee its minimum, which
     // osDelay(1) does not — it only waits for the next tick, which may be
     // microseconds away and would undercut the 10 us reset pulse.
-    // The cost is a ~390 ms busy-wait; only strictly lower-priority tasks are
+    // The cost is ~510 ms of busy-wait (121 ms of reset settling plus the
+    // 390 ms the init table asks for); only strictly lower-priority tasks are
     // held off by it, and none of them has a deadline this early.
     rst_.write(false);
     HAL_Delay(1);

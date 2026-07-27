@@ -55,8 +55,10 @@ public:
     // Best-effort — a failed step does not abort the rest of the sequence, so
     // a display that comes up half-configured is still visibly wrong rather
     // than blank, which is easier to diagnose.
-    // Blocks for ~390 ms of datasheet-mandated waits; see the note on
-    // HAL_Delay in the implementation before calling this from a task.
+    // Blocks for ~545 ms: 510 ms of datasheet-mandated waits (121 ms of reset
+    // settling plus 390 ms across the init table) and one full-screen clear.
+    // See the note on HAL_Delay in the implementation before calling this
+    // from a task.
     bool init();
 
     // Fills the whole panel. Kept separate from fillRect() because clearing
