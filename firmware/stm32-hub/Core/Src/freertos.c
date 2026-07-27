@@ -198,6 +198,7 @@ void StartHeartbeatTask(void *argument)
 void StartRadioRxTask(void *argument)
 {
   /* USER CODE BEGIN StartRadioRxTask */
+  app_radio_rx_enable_irq();
   /* Infinite loop */
   for(;;)
   {

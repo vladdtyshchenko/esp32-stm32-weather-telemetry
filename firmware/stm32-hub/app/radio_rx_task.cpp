@@ -81,3 +81,12 @@ void app_radio_rx_handle_exti(uint16_t GPIO_Pin) {
         osSemaphoreRelease(radioIrqSemHandle);
     }
 }
+
+void app_radio_rx_disable_irq(void) {
+    HAL_NVIC_DisableIRQ(EXTI9_5_IRQn);
+}
+
+void app_radio_rx_enable_irq(void) {
+    HAL_NVIC_SetPriority(EXTI9_5_IRQn, 5, 0);
+    HAL_NVIC_EnableIRQ(EXTI9_5_IRQn);
+}

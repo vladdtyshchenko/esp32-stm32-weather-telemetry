@@ -6,10 +6,18 @@
 #include "display_task.h"
 
 void app_init(void) {
-    // Display first: its ~545 ms of bring-up must not sit
-    // between the radio going live (CE high) and the scheduler creating
-    // radioIrqSemHandle. See the drain in app_radio_rx_task() for why a
-    // packet landing in that window used to be unrecoverable.
+    // CubeMX enables EXTI9_5 inside MX_GPIO_Init(), i.e. at the very top of
+    // main(), long before radioIrqSemHandle exists. The generator offers no
+    // switch to separate the vector from the enable, so the policy - an
+    // interrupt source goes live where its consumer is ready - is restored
+    // here explicitly and re-applied in StartRadioRxTask().
+    app_radio_rx_disable_irq();
+    // Display first: if app_radio_rx_init() halts below, the panel is already
+    // up and showing something rather than random GRAM content. The EXTI
+    // window this ordering used to guard is closed by the pair above - a
+    // packet landing during the ~545 ms of display bring-up now latches its
+    // edge in EXTI->PR and is delivered once StartRadioRxTask() enables the
+    // interrupt.
     app_display_init();
     app_radio_rx_init();
 }
