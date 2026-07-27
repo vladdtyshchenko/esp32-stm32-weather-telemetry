@@ -14,12 +14,30 @@ extern osSemaphoreId_t radioIrqSemHandle;
 namespace {
 
 constexpr uint32_t kInitFailHaltDelayMs = 1000;
+// Bounded wait instead of osWaitForever - the only recovery from a lost
+// falling edge. If the STATUS clear in processIncomingPackets() never reaches
+// the chip (a corrupted byte on the wire returns HAL_OK, so this is not even
+// detectable here), RX_DR stays set, IRQ stays low, and no later packet can
+// produce an edge: the retry would sit behind the very mechanism that broke.
+// 6 s is the STALE_THRESHOLD the UI will promise from milestone 9 on
+// (3 x SENSOR_INTERVAL, docs/spec.md 3.4), so the radio can never be blind
+// for longer than the screen already admits to the user.
+constexpr uint32_t kIrqTimeoutMs = 6000;
 
 Nrf24Receiver radio(&hspi1,
                     { NRF_CE_GPIO_Port,  NRF_CE_Pin  },
                     { NRF_CSN_GPIO_Port, NRF_CSN_Pin });
 
 void processIncomingPackets(void) {
+    // Release IRQ before reading, not after. That ordering is what turns a
+    // transient SPI failure in the drain below into a one-cycle hiccup: the
+    // flag is already down, so the next packet still produces an edge. A
+    // packet landing mid-drain re-asserts RX_DR and costs one spare wake-up
+    // with an empty FIFO - harmless.
+    if (!radio.clearInterruptFlags()) {
+        app_log("NRF24: STATUS clear failed\r\n");
+    }
+
     telemetry::TelemetryPacket packet;
     while (radio.receive(packet)) {
         bool negative = packet.temp_c_x100 < 0;
@@ -47,15 +65,15 @@ void app_radio_rx_init(void) {
 
 void app_radio_rx_task(void) {
     // Drain first, then wait. The NRF24 IRQ line is a latched level, not a
-    // pulse: it stays low until RX_DR is cleared, and RX_DR is only cleared
-    // inside receive(). EXTI triggers on the falling edge alone, so a packet
-    // that arrives before radioIrqSemHandle exists - the window between
-    // app_init() and MX_FREERTOS_Init() - releases a null semaphore, is lost,
-    // and leaves IRQ asserted with no further edge ever coming. Waiting first
-    // would then block forever. Draining first breaks that cycle on the very
-    // first pass, and covers any other missed edge for free.
+    // pulse: it stays low until RX_DR is cleared, which happens once per
+    // wake-up at the top of processIncomingPackets(). EXTI triggers on the
+    // falling edge alone, so a line already low when this task starts - a warm
+    // STM32 reset with the radio still powered is the case where no edge is
+    // ever coming - would leave the task waiting forever on a packet that is
+    // already sitting in the FIFO. Draining first breaks that cycle on the
+    // very first pass; the bounded wait below catches every later missed edge.
     processIncomingPackets();
-    osSemaphoreAcquire(radioIrqSemHandle, osWaitForever);
+    osSemaphoreAcquire(radioIrqSemHandle, kIrqTimeoutMs);
 }
 
 void app_radio_rx_handle_exti(uint16_t GPIO_Pin) {

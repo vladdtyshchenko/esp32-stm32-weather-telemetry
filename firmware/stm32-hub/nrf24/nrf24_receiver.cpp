@@ -24,7 +24,6 @@ constexpr uint8_t kRegFifoStatus = 0x17;
 
 constexpr uint8_t kFifoStatusRxEmpty = 0x01;
 constexpr uint8_t kStatusClearAll    = 0x70; // RX_DR|TX_DS|MAX_RT
-constexpr uint8_t kStatusClearRxDr   = 0x40;
 
 // CONFIG: PWR_UP | PRIM_RX | EN_CRC | CRCO(16-bit), and MASK_TX_DS |
 // MASK_MAX_RT so only RX_DR can drive the IRQ line. Neither of those two
@@ -135,6 +134,12 @@ bool Nrf24Receiver::init() {
     return true;
 }
 
+// Writing STATUS is legal with CE high: it neither disturbs reception nor
+// touches the FIFO, so the radio stays in continuous RX throughout.
+bool Nrf24Receiver::clearInterruptFlags() {
+    return writeRegister(kRegStatus, &kStatusClearAll, 1);
+}
+
 bool Nrf24Receiver::receive(telemetry::TelemetryPacket& packet) {
     uint8_t fifoStatus = 0;
     if (!readRegister(kRegFifoStatus, &fifoStatus, 1) || (fifoStatus & kFifoStatusRxEmpty)) {
@@ -145,12 +150,6 @@ bool Nrf24Receiver::receive(telemetry::TelemetryPacket& packet) {
     if (!readPayload(raw)) {
         return false;
     }
-
-    // Not gated on success: we already have a valid payload in `raw` either
-    // way, and this driver reads FIFO_STATUS, not the RX_DR flag being
-    // cleared here, to detect pending data — so a failed clear doesn't
-    // affect correctness, only leaves a stale flag nothing ever reads.
-    writeRegister(kRegStatus, &kStatusClearRxDr, 1);
 
     return telemetry::deserialize(raw, telemetry::kPacketSize, packet);
 }
