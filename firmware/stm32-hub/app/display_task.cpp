@@ -52,6 +52,9 @@ static_assert(kPressValueX + kPressChars * advance(kPressScale) <= St7735Display
 static_assert(kTempValueX + kTempChars * advance(kTempScale) ==
                   kPressValueX + kPressChars * advance(kPressScale),
               "value fields must end on the same column");
+// drawValues() formats both fields through one buffer sized from this one.
+static_assert(kPressChars >= kTempChars,
+              "the shared draw buffer must be sized from the widest field");
 
 // Fixed width, always: drawText paints background only in the cells it draws,
 // so a shorter value would leave the tail of a longer one on screen.
@@ -95,6 +98,8 @@ void drawFrame(void) {
 void drawValues(const TelemetrySnapshot& snap) {
     char buf[kPressChars + 1];
 
+    // kTempChars + 1, not sizeof(buf): the buffer is shared with the wider
+    // pressure field, and snprintf has to clamp to the temperature's own width.
     formatTemperature(buf, kTempChars + 1, snap);
     display.drawText(kTempValueX, kTempValueY, buf, St7735Display::kWhite,
                      St7735Display::kBlack, kTempScale);
