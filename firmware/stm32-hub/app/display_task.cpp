@@ -63,8 +63,11 @@ void drawTestScreen(void) {
     display.drawText(D::kWidth - 13, D::kHeight - 8, "BR", D::kGreen, D::kBlack);
 
     // The 96th glyph: 0x7F must land inside the font table, not one past its
-    // end. Written octal because a hex escape would swallow the 'C'.
-    display.drawText(8, 140, "26.3\177C", D::kWhite, D::kBlack, 2);
+    // end. Formatted through kDegree with %c, which is the path the milestone 8
+    // UI will take - a literal escape would prove a route nothing ships.
+    char degreeProbe[10];
+    snprintf(degreeProbe, sizeof(degreeProbe), "26.3%cC", D::kDegree);
+    display.drawText(8, 140, degreeProbe, D::kWhite, D::kBlack, 2);
 }
 
 } // namespace
@@ -85,9 +88,11 @@ void app_display_task(void) {
     snprintf(line, sizeof(line), "%lu", static_cast<unsigned long>(redrawCount++));
     display.drawText(8, 92, line, St7735Display::kWhite, St7735Display::kBlack, 2);
 
-    TelemetrySnapshot snap;
+    TelemetrySnapshot snap{};
     app_telemetry_snapshot(snap);
-    // temporary: proves the state module before the UI needs it
+    // Temporary probe: proves the state module carries packets across the task
+    // boundary before any of it reaches the panel. Dies with drawTestScreen()
+    // when milestone 8 step 4 draws the real values here.
     char lineTmp[32];
     snprintf(lineTmp, sizeof(lineTmp), "snap valid=%d seq=%u\r\n", snap.valid, snap.packet.seq);
     app_log(lineTmp);

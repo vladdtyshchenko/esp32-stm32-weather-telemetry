@@ -1,5 +1,6 @@
 #pragma once
 
+#include "font5x7.h"
 #include "gpio_pin.h"
 #include "main.h"
 
@@ -28,10 +29,11 @@ public:
     static constexpr int16_t kWidth  = 128;
     static constexpr int16_t kHeight = 160;
 
-    // ASCII has no degree sign; the font maps it onto 0x7F, the free slot right
-    // after '~'. Exposed here because callers format strings, not glyph tables.
-    // Never write it inline as "\x7F" before a hex digit - the escape is greedy.
-    static constexpr char kDegree = '\x7F';
+    // ASCII has no degree sign, so the font repurposes 0x7F for one. Re-exported
+    // here purely so callers can write it beside the palette constants without
+    // reaching into the glyph table; the code point itself is defined in
+    // font5x7.h, and this alias cannot drift from it.
+    static constexpr char kDegree = st7735::font::kDegree;
 
     // Base palette. Semantic colours (link OK / stale) belong to the UI layer,
     // not here — the driver knows nothing about what it is drawing. Callers

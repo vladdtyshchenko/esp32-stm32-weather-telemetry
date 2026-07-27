@@ -23,8 +23,11 @@ struct TelemetrySnapshot {
 void app_telemetry_publish(const telemetry::TelemetryPacket& packet);
 
 // Copies the latest state out, so the caller renders from its own copy at its
-// own pace. Both functions hold the mutex for the copy alone - no blocking
-// call may ever run inside that critical section, which is precisely what
-// makes an unbounded osMutexAcquire safe here, unlike the wait on the radio
-// IRQ semaphore.
+// own pace. `out` is always left fully defined: if the mutex cannot be taken
+// it is zeroed, which reads as valid == false, so a caller that trusts the
+// flag can never render indeterminate fields.
+// Both functions hold the mutex for the assignments alone - no blocking call
+// may ever run inside that critical section, which is precisely what makes an
+// unbounded osMutexAcquire safe here, unlike the wait on the radio IRQ
+// semaphore.
 void app_telemetry_snapshot(TelemetrySnapshot& out);
