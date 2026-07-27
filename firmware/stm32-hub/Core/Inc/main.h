@@ -57,9 +57,17 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define TFT_RST_Pin GPIO_PIN_1
+#define TFT_RST_GPIO_Port GPIOB
+#define TFT_CS_Pin GPIO_PIN_12
+#define TFT_CS_GPIO_Port GPIOB
+#define TFT_DC_Pin GPIO_PIN_14
+#define TFT_DC_GPIO_Port GPIOB
 #define NRF_IRQ_Pin_Pin GPIO_PIN_7
 #define NRF_IRQ_Pin_GPIO_Port GPIOC
 #define NRF_IRQ_Pin_EXTI_IRQn EXTI9_5_IRQn
+#define TFT_BL_Pin GPIO_PIN_8
+#define TFT_BL_GPIO_Port GPIOA
 #define NRF_CE_Pin GPIO_PIN_4
 #define NRF_CE_GPIO_Port GPIOB
 #define NRF_CSN_Pin GPIO_PIN_6

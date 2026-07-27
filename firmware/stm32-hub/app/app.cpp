@@ -3,9 +3,11 @@
 #include "logger_task.h"
 #include "main.h"
 #include "radio_rx_task.h"
+#include "display_task.h"
 
 void app_init(void) {
     app_radio_rx_init();
+    app_display_init();
 }
 
 extern "C" void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
