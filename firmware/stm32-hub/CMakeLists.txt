@@ -51,15 +51,19 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     nrf24/nrf24_receiver.cpp
+    st7735/st7735_display.cpp
     app/app.cpp
     app/radio_rx_task.cpp
     app/heartbeat_task.cpp
     app/logger_task.cpp
+    app/display_task.cpp
 )
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
+    hal
     nrf24
+    st7735
     app
 )
 

@@ -196,6 +196,14 @@ no SD failure may stall reception or rendering.
 - Power management: ESP32 deep sleep between measurements.
 - NTP time: Wi-Fi + epoch in the packet (`version` bump), real timestamps in logs.
 - 250 kbps radio experiment (sensitivity vs the 1 Mbps compatibility default).
+- TFT backlight brightness control via PWM. The backlight pin is driven as a plain
+  GPIO in MVP (on after init, off before); it is wired to a timer-capable pin at the
+  ST7735 milestone so enabling PWM later needs no rewiring.
+- Text layout in the ST7735 driver: MVP `drawText()` skips whole glyphs that do not
+  fit the panel. Partial-glyph clipping and word wrapping are deliberately out of
+  scope — every MVP string is short and positioned by hand, so the simpler rule is
+  sufficient and its failure mode (a missing character) is obvious rather than
+  corrupting the address window.
 
 Explicitly out of scope: history graphs on the TFT (pure rendering, no new
 concept), multi-node support.

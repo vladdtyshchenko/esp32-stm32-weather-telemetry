@@ -26,8 +26,14 @@ constexpr uint8_t kFifoStatusRxEmpty = 0x01;
 constexpr uint8_t kStatusClearAll    = 0x70; // RX_DR|TX_DS|MAX_RT
 constexpr uint8_t kStatusClearRxDr   = 0x40;
 
-// CONFIG: PWR_UP | PRIM_RX | EN_CRC | CRCO(16-bit)
-constexpr uint8_t kConfigValue = 0x0F;
+// CONFIG: PWR_UP | PRIM_RX | EN_CRC | CRCO(16-bit), and MASK_TX_DS |
+// MASK_MAX_RT so only RX_DR can drive the IRQ line. Neither of those two
+// should assert in PRX without ACK payloads, but the IRQ pin is a latched
+// level that receive() only ever clears for RX_DR (0x40) - so if one of them
+// ever did latch, IRQ would stay low, EXTI would never see another falling
+// edge, and radioRxTask would block for good. Masking them at the source
+// costs nothing and closes that path.
+constexpr uint8_t kConfigValue = 0x3F;
 // EN_AA / EN_RXADDR: pipe 1 only (the only pipe this design uses)
 constexpr uint8_t kPipe1Enabled  = 0x02;
 constexpr uint8_t kPipe1Disabled = 0x00;
@@ -38,11 +44,8 @@ constexpr uint32_t kSpiTimeoutMs = 100;
 
 } // namespace
 
-Nrf24Receiver::Nrf24Receiver(SPI_HandleTypeDef* hspi,
-                              GPIO_TypeDef* cePort, uint16_t cePin,
-                              GPIO_TypeDef* csnPort, uint16_t csnPin)
-    : hspi_(hspi), cePort_(cePort), cePin_(cePin),
-      csnPort_(csnPort), csnPin_(csnPin) {}
+Nrf24Receiver::Nrf24Receiver(SPI_HandleTypeDef* hspi, GpioPin ce, GpioPin csn)
+    : hspi_(hspi), ce_(ce), csn_(csn) {}
 
 // TODO: writeRegister/readRegister/readPayload/sendCommand below all
 // hand-roll the same CSN low -> SPI op -> CSN high bracket. A small RAII
@@ -51,46 +54,46 @@ Nrf24Receiver::Nrf24Receiver(SPI_HandleTypeDef* hspi,
 // construction, not just something code review has to keep catching.
 bool Nrf24Receiver::writeRegister(uint8_t reg, const uint8_t* buf, size_t len) {
     uint8_t cmd = kCmdWriteReg | (reg & 0x1F);
-    HAL_GPIO_WritePin(csnPort_, csnPin_, GPIO_PIN_RESET);
+    csn_.write(false);
     bool ok = HAL_SPI_Transmit(hspi_, &cmd, 1, kSpiTimeoutMs) == HAL_OK;
     if (ok && len > 0) {
         ok = HAL_SPI_Transmit(hspi_, const_cast<uint8_t*>(buf), len, kSpiTimeoutMs) == HAL_OK;
     }
-    HAL_GPIO_WritePin(csnPort_, csnPin_, GPIO_PIN_SET);
+    csn_.write(true);
     return ok;
 }
 
 bool Nrf24Receiver::readRegister(uint8_t reg, uint8_t* buf, size_t len) {
     uint8_t cmd = kCmdReadReg | (reg & 0x1F);
-    HAL_GPIO_WritePin(csnPort_, csnPin_, GPIO_PIN_RESET);
+    csn_.write(false);
     bool ok = HAL_SPI_Transmit(hspi_, &cmd, 1, kSpiTimeoutMs) == HAL_OK;
     if (ok) {
         ok = HAL_SPI_Receive(hspi_, buf, len, kSpiTimeoutMs) == HAL_OK;
     }
-    HAL_GPIO_WritePin(csnPort_, csnPin_, GPIO_PIN_SET);
+    csn_.write(true);
     return ok;
 }
 
 bool Nrf24Receiver::readPayload(uint8_t* buf) {
     uint8_t cmd = kCmdReadRxPayload;
-    HAL_GPIO_WritePin(csnPort_, csnPin_, GPIO_PIN_RESET);
+    csn_.write(false);
     bool ok = HAL_SPI_Transmit(hspi_, &cmd, 1, kSpiTimeoutMs) == HAL_OK;
     if (ok) {
         ok = HAL_SPI_Receive(hspi_, buf, telemetry::kPacketSize, kSpiTimeoutMs) == HAL_OK;
     }
-    HAL_GPIO_WritePin(csnPort_, csnPin_, GPIO_PIN_SET);
+    csn_.write(true);
     return ok;
 }
 
 bool Nrf24Receiver::sendCommand(uint8_t cmd) {
-    HAL_GPIO_WritePin(csnPort_, csnPin_, GPIO_PIN_RESET);
+    csn_.write(false);
     bool ok = HAL_SPI_Transmit(hspi_, &cmd, 1, kSpiTimeoutMs) == HAL_OK;
-    HAL_GPIO_WritePin(csnPort_, csnPin_, GPIO_PIN_SET);
+    csn_.write(true);
     return ok;
 }
 
 bool Nrf24Receiver::init() {
-    HAL_GPIO_WritePin(cePort_, cePin_, GPIO_PIN_RESET); // CE low while configuring
+    ce_.write(false); // CE low while configuring
 
     uint8_t config = kConfigValue;
     // Auto-ack from the shared contract, not hardcoded: radio_config.h
@@ -128,7 +131,7 @@ bool Nrf24Receiver::init() {
         return false;
     }
 
-    HAL_GPIO_WritePin(cePort_, cePin_, GPIO_PIN_SET); // CE high -> continuous RX
+    ce_.write(true); // CE high -> continuous RX
     return true;
 }
 
