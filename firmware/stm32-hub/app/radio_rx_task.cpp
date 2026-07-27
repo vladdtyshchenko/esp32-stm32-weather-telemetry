@@ -15,7 +15,9 @@ namespace {
 
 constexpr uint32_t kInitFailHaltDelayMs = 1000;
 
-Nrf24Receiver radio(&hspi1, NRF_CE_GPIO_Port, NRF_CE_Pin, NRF_CSN_GPIO_Port, NRF_CSN_Pin);
+Nrf24Receiver radio(&hspi1,
+                    { NRF_CE_GPIO_Port,  NRF_CE_Pin  },
+                    { NRF_CSN_GPIO_Port, NRF_CSN_Pin });
 
 void processIncomingPackets(void) {
     telemetry::TelemetryPacket packet;
@@ -44,8 +46,16 @@ void app_radio_rx_init(void) {
 }
 
 void app_radio_rx_task(void) {
-    osSemaphoreAcquire(radioIrqSemHandle, osWaitForever);
+    // Drain first, then wait. The NRF24 IRQ line is a latched level, not a
+    // pulse: it stays low until RX_DR is cleared, and RX_DR is only cleared
+    // inside receive(). EXTI triggers on the falling edge alone, so a packet
+    // that arrives before radioIrqSemHandle exists - the window between
+    // app_init() and MX_FREERTOS_Init() - releases a null semaphore, is lost,
+    // and leaves IRQ asserted with no further edge ever coming. Waiting first
+    // would then block forever. Draining first breaks that cycle on the very
+    // first pass, and covers any other missed edge for free.
     processIncomingPackets();
+    osSemaphoreAcquire(radioIrqSemHandle, osWaitForever);
 }
 
 void app_radio_rx_handle_exti(uint16_t GPIO_Pin) {

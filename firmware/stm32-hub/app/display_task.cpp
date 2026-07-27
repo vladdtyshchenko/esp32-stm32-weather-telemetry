@@ -13,12 +13,12 @@ namespace {
 constexpr uint32_t kRefreshIntervalMs = 1000;
 
 St7735Display display(&hspi2,
-                      TFT_CS_GPIO_Port,  TFT_CS_Pin,
-                      TFT_DC_GPIO_Port,  TFT_DC_Pin,
-                      TFT_RST_GPIO_Port, TFT_RST_Pin,
-                      TFT_BL_GPIO_Port,  TFT_BL_Pin);
+                      { TFT_CS_GPIO_Port,  TFT_CS_Pin  },
+                      { TFT_DC_GPIO_Port,  TFT_DC_Pin  },
+                      { TFT_RST_GPIO_Port, TFT_RST_Pin },
+                      { TFT_BL_GPIO_Port,  TFT_BL_Pin  });
 
-uint32_t tick = 0;
+uint32_t redrawCount = 0;
 
 // Every element here exists to falsify one specific assumption; nothing is
 // decorative. See docs/spec.md milestone 7.
@@ -45,6 +45,14 @@ void drawTestScreen(void) {
     // Scaled text, plus text hard against both extremes: catches off-by-one
     // in setAddressWindow and in the drawText bounds check.
     display.drawText(8, 62, "ST7735S", D::kWhite, D::kBlack, 2);
+    // Non-black background over a filled band. Until now every string drew
+    // bg equal to the cleared screen, leaving half of spec 2.3's "RGB565
+    // foreground/background" requirement structurally untested — and that is
+    // the path the colour-coded link status in spec 4 depends on.
+    display.fillRect(8, 108, 112, 20, D::kBlue);
+    display.drawText(14, 114, "BG", D::kWhite, D::kBlue, 2);
+    display.drawText(62, 114, "OK", D::kBlack, D::kGreen, 2);
+
     display.drawText(2, 2, "TL", D::kGreen, D::kBlack);
     display.drawText(D::kWidth - 14, D::kHeight - 9, "BR", D::kGreen, D::kBlack);
 }
@@ -56,17 +64,6 @@ void app_display_init(void) {
         app_log_direct("ST7735 init reported SPI errors\r\n");
     }
 
-    // Measured before osKernelStart(): nothing can preempt the fill and
-    // inflate the figure.
-    const uint32_t start = HAL_GetTick();
-    display.fillScreen(St7735Display::kBlack);
-    const uint32_t elapsedMs = HAL_GetTick() - start;
-
-    char line[48];
-    snprintf(line, sizeof(line), "fillScreen: %lu ms\r\n",
-             static_cast<unsigned long>(elapsedMs));
-    app_log_direct(line);
-
     drawTestScreen();
     app_log_direct("ST7735 test screen drawn\r\n");
 }
@@ -75,7 +72,7 @@ void app_display_task(void) {
     // Redraws in place once a second: proves partial updates do not corrupt
     // the address window, and that bg painting leaves no fragments behind.
     char line[16];
-    snprintf(line, sizeof(line), "%lu", static_cast<unsigned long>(tick++));
+    snprintf(line, sizeof(line), "%lu", static_cast<unsigned long>(redrawCount++));
     display.drawText(8, 92, line, St7735Display::kWhite, St7735Display::kBlack, 2);
 
     osDelay(kRefreshIntervalMs);

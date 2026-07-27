@@ -7,6 +7,8 @@
 // One byte per column, bit 0 = top row, bit 6 = bottom row; bit 7 unused.
 // The renderer appends a sixth, blank column as inter-character spacing, so a
 // glyph cell is 6x7 before scaling.
+namespace st7735::font {
+
 constexpr int16_t kFontWidth  = 5;
 constexpr int16_t kFontHeight = 7;
 constexpr uint8_t kFontFirstChar = 0x20;
@@ -118,3 +120,5 @@ constexpr size_t kFontCharCount = sizeof(kFont5x7) / sizeof(kFont5x7[0]);
 static_assert(kFontCharCount ==
                   static_cast<size_t>(kFontLastChar - kFontFirstChar + 1),
               "kFont5x7 must cover exactly kFontFirstChar..kFontLastChar");
+
+}  // namespace st7735::font

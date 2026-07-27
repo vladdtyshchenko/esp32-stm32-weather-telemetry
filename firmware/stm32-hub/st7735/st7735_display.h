@@ -1,6 +1,24 @@
 #pragma once
 
+#include "gpio_pin.h"
 #include "main.h"
+
+namespace st7735 {
+
+// RGB565 — the pixel format selected via COLMOD (0x3A = 0x05), chosen over the
+// RGB444/RGB666 the controller also offers: 2 bytes per pixel pack cleanly and
+// 65K colours are ample for flat UI fills and text.
+// The 5-6-5 split is fixed by the standard, not by us: green gets the extra
+// bit because it carries ~70% of perceived luminance. Low bits of each channel
+// are discarded.
+// Free function rather than a class member so the palette below can call it:
+// a constexpr member is not usable in a constant expression until its own
+// class is complete.
+constexpr uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) {
+    return static_cast<uint16_t>((r & 0xF8) << 8 | (g & 0xFC) << 3 | b >> 3);
+}
+
+}  // namespace st7735
 
 class St7735Display {
 public:
@@ -10,31 +28,24 @@ public:
     static constexpr int16_t kWidth  = 128;
     static constexpr int16_t kHeight = 160;
 
-    // RGB565 — the pixel format selected via COLMOD (0x3A = 0x05), chosen over
-    // the RGB444/RGB666 the controller also offers: 2 bytes per pixel pack
-    // cleanly and 65K colours are ample for flat UI fills and text.
-    // The 5-6-5 split is fixed by the standard, not by us: green gets the
-    // extra bit because it carries ~70% of perceived luminance. Low bits of
-    // each channel are discarded.
-    static constexpr uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) {
-        return static_cast<uint16_t>((r & 0xF8) << 8 | (g & 0xFC) << 3 | b >> 3);
-    }
-
     // Base palette. Semantic colours (link OK / stale) belong to the UI layer,
-    // not here — the driver knows nothing about what it is drawing.
-    static constexpr uint16_t kBlack = 0x0000;
-    static constexpr uint16_t kWhite = 0xFFFF;
-    static constexpr uint16_t kRed   = 0xF800;
-    static constexpr uint16_t kGreen = 0x07E0;
-    static constexpr uint16_t kBlue  = 0x001F;
+    // not here — the driver knows nothing about what it is drawing. Callers
+    // needing anything else build it with st7735::rgb565().
+    static constexpr uint16_t kBlack = st7735::rgb565(0, 0, 0);
+    static constexpr uint16_t kWhite = st7735::rgb565(255, 255, 255);
+    static constexpr uint16_t kRed   = st7735::rgb565(255, 0, 0);
+    static constexpr uint16_t kGreen = st7735::rgb565(0, 255, 0);
+    static constexpr uint16_t kBlue  = st7735::rgb565(0, 0, 255);
+
+    // Largest supported text scale. Enforced by drawText(), which returns
+    // without drawing anything above it: the per-row glyph buffer is sized
+    // from this constant, so raising it costs stack in the caller's task.
+    static constexpr uint8_t kMaxScale = 4;
 
     // All four control lines are plain software-driven outputs. The SPI handle
     // is expected to be Transmit Only Master — the panel is never read back.
     St7735Display(SPI_HandleTypeDef* hspi,
-            GPIO_TypeDef* csPort, uint16_t csPin,
-            GPIO_TypeDef* dcPort, uint16_t dcPin,
-            GPIO_TypeDef* rstPort, uint16_t rstPin,
-            GPIO_TypeDef* blPort, uint16_t blPin);
+                  GpioPin cs, GpioPin dc, GpioPin rst, GpioPin bl);
 
     // Hardware reset, then the ST7735S power-on sequence (SWRESET, SLPOUT,
     // MADCTL, COLMOD=RGB565, NORON, DISPON). Clears the screen and only then
@@ -57,8 +68,12 @@ public:
     void fillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color);
 
     // Draws a NUL-terminated ASCII string with the 5x7 bitmap font. Paints
-    // background as well as foreground, so redrawing a shorter value over a
-    // longer one leaves no fragments behind and needs no separate clear.
+    // background as well as foreground, so a redraw needs no separate clear —
+    // but only within the cells it draws. A shorter string over a longer one
+    // leaves the tail of the old one on screen, so callers rendering variable
+    // values must pad them to a fixed width.
+    // Glyphs that do not fit the panel are skipped whole; scale above
+    // kMaxScale, or of zero, draws nothing at all.
     // scale multiplies both axes (each font pixel becomes a scale x scale
     // block), which is how the spec's "large font" values are rendered
     // without carrying a second font in flash.
@@ -80,14 +95,10 @@ private:
     static constexpr uint8_t kRowOffset = 0;
 
     SPI_HandleTypeDef* hspi_;
-    GPIO_TypeDef* csPort_;
-    uint16_t csPin_;
-    GPIO_TypeDef* dcPort_;
-    uint16_t dcPin_;
-    GPIO_TypeDef* rstPort_;
-    uint16_t rstPin_;
-    GPIO_TypeDef* blPort_;
-    uint16_t blPin_;
+    GpioPin cs_;
+    GpioPin dc_;
+    GpioPin rst_;
+    GpioPin bl_;
 
     // Sends one command byte with DC low.
     HAL_StatusTypeDef writeCommand(uint8_t cmd);
