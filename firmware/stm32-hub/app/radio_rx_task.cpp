@@ -8,6 +8,7 @@
 #include "nrf24_receiver.h"
 #include "spi.h"
 #include "telemetry_packet.h"
+#include "telemetry_state.h"
 
 extern osSemaphoreId_t radioIrqSemHandle;
 
@@ -49,6 +50,8 @@ void processIncomingPackets(void) {
 
     telemetry::TelemetryPacket packet;
     while (radio.receive(packet)) {
+        app_telemetry_publish(packet);
+
         bool negative = packet.temp_c_x100 < 0;
         int absTemp = negative ? -packet.temp_c_x100 : packet.temp_c_x100;
 

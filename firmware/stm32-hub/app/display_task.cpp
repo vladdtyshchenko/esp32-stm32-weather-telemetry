@@ -7,6 +7,7 @@
 #include "main.h"
 #include "spi.h"
 #include "st7735_display.h"
+#include "telemetry_state.h"
 
 namespace {
 
@@ -79,6 +80,13 @@ void app_display_task(void) {
     char line[16];
     snprintf(line, sizeof(line), "%lu", static_cast<unsigned long>(redrawCount++));
     display.drawText(8, 92, line, St7735Display::kWhite, St7735Display::kBlack, 2);
+
+    TelemetrySnapshot snap;
+    app_telemetry_snapshot(snap);
+    // temporary: proves the state module before the UI needs it
+    char lineTmp[32];
+    snprintf(lineTmp, sizeof(lineTmp), "snap valid=%d seq=%u\r\n", snap.valid, snap.packet.seq);
+    app_log(lineTmp);
 
     osDelay(kRefreshIntervalMs);
 }
