@@ -12,7 +12,7 @@ namespace st7735::font {
 constexpr int16_t kFontWidth  = 5;
 constexpr int16_t kFontHeight = 7;
 constexpr uint8_t kFontFirstChar = 0x20;
-constexpr uint8_t kFontLastChar  = 0x7E;
+constexpr uint8_t kFontLastChar  = 0x7F;
 
 constexpr uint8_t kFont5x7[][kFontWidth] = {
     { 0x00, 0x00, 0x00, 0x00, 0x00 },  // ' '
@@ -110,6 +110,7 @@ constexpr uint8_t kFont5x7[][kFontWidth] = {
     { 0x00, 0x00, 0x7F, 0x00, 0x00 },  // '|'
     { 0x00, 0x41, 0x36, 0x08, 0x00 },  // '}'
     { 0x02, 0x01, 0x02, 0x04, 0x02 },  // '~'
+    { 0x06, 0x09, 0x09, 0x06, 0x00 },  // degree sign, mapped to 0x7F
 };
 
 constexpr size_t kFontCharCount = sizeof(kFont5x7) / sizeof(kFont5x7[0]);

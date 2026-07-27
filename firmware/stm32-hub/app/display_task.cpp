@@ -61,6 +61,10 @@ void drawTestScreen(void) {
     // pixels the offset test depends on.
     display.drawText(1, 1, "TL", D::kGreen, D::kBlack);
     display.drawText(D::kWidth - 13, D::kHeight - 8, "BR", D::kGreen, D::kBlack);
+
+    // The 96th glyph: 0x7F must land inside the font table, not one past its
+    // end. Written octal because a hex escape would swallow the 'C'.
+    display.drawText(8, 140, "26.3\177C", D::kWhite, D::kBlack, 2);
 }
 
 } // namespace

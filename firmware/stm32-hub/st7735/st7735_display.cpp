@@ -3,6 +3,13 @@
 #include "st7735_commands.h"
 #include "font5x7.h"
 
+// The header hands callers a degree character without showing them the table it
+// comes from. Checked here, where both are visible: drawText() renders anything
+// outside kFontFirstChar..kFontLastChar as a space, so a kDegree that drifted
+// past the table would silently print blanks instead of a sign.
+static_assert(static_cast<uint8_t>(St7735Display::kDegree) == st7735::font::kFontLastChar,
+              "kDegree must be the last glyph in kFont5x7");
+
 namespace {
 
 constexpr uint32_t kSpiTimeoutMs = 100;

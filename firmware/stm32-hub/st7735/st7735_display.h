@@ -28,6 +28,11 @@ public:
     static constexpr int16_t kWidth  = 128;
     static constexpr int16_t kHeight = 160;
 
+    // ASCII has no degree sign; the font maps it onto 0x7F, the free slot right
+    // after '~'. Exposed here because callers format strings, not glyph tables.
+    // Never write it inline as "\x7F" before a hex digit - the escape is greedy.
+    static constexpr char kDegree = '\x7F';
+
     // Base palette. Semantic colours (link OK / stale) belong to the UI layer,
     // not here — the driver knows nothing about what it is drawing. Callers
     // needing anything else build it with st7735::rgb565().
