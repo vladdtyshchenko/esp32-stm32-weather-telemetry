@@ -57,6 +57,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     app/heartbeat_task.cpp
     app/logger_task.cpp
     app/display_task.cpp
+    app/telemetry_state.cpp
 )
 
 # Add include paths

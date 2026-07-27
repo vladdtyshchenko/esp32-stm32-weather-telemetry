@@ -3,7 +3,8 @@
 #include <cstddef>
 #include <cstdint>
 
-// Classic 5x7 bitmap font, printable ASCII 0x20..0x7E.
+// Classic 5x7 bitmap font: printable ASCII 0x20..0x7E, plus a degree sign
+// repurposed onto 0x7F (DEL in real ASCII, and the free slot right after '~').
 // One byte per column, bit 0 = top row, bit 6 = bottom row; bit 7 unused.
 // The renderer appends a sixth, blank column as inter-character spacing, so a
 // glyph cell is 6x7 before scaling.
@@ -12,7 +13,7 @@ namespace st7735::font {
 constexpr int16_t kFontWidth  = 5;
 constexpr int16_t kFontHeight = 7;
 constexpr uint8_t kFontFirstChar = 0x20;
-constexpr uint8_t kFontLastChar  = 0x7E;
+constexpr uint8_t kFontLastChar  = 0x7F;
 
 constexpr uint8_t kFont5x7[][kFontWidth] = {
     { 0x00, 0x00, 0x00, 0x00, 0x00 },  // ' '
@@ -110,6 +111,7 @@ constexpr uint8_t kFont5x7[][kFontWidth] = {
     { 0x00, 0x00, 0x7F, 0x00, 0x00 },  // '|'
     { 0x00, 0x41, 0x36, 0x08, 0x00 },  // '}'
     { 0x02, 0x01, 0x02, 0x04, 0x02 },  // '~'
+    { 0x06, 0x09, 0x09, 0x06, 0x00 },  // degree sign, mapped to 0x7F
 };
 
 constexpr size_t kFontCharCount = sizeof(kFont5x7) / sizeof(kFont5x7[0]);
@@ -120,5 +122,20 @@ constexpr size_t kFontCharCount = sizeof(kFont5x7) / sizeof(kFont5x7[0]);
 static_assert(kFontCharCount ==
                   static_cast<size_t>(kFontLastChar - kFontFirstChar + 1),
               "kFont5x7 must cover exactly kFontFirstChar..kFontLastChar");
+
+// The degree sign lives here rather than with the display because which code
+// point carries it is a property of this table, not of the panel. Callers
+// reach it as St7735Display::kDegree, which is an alias for this constant, so
+// the two cannot drift apart.
+// Never spell it inline as "\x7F" before a hex digit: the escape is greedy and
+// "26.3\x7FC" reads as one out-of-range escape rather than a degree and a 'C'.
+constexpr char kDegree = '\x7F';
+
+// drawText() renders anything outside the table's range as a space, so a
+// degree sign that fell outside it would print a blank where the sign belongs -
+// no error, no noise, just a hole nobody notices until they look at the panel.
+static_assert(static_cast<uint8_t>(kDegree) >= kFontFirstChar &&
+                  static_cast<uint8_t>(kDegree) <= kFontLastChar,
+              "kDegree must fall inside the range drawText bounds-checks");
 
 }  // namespace st7735::font

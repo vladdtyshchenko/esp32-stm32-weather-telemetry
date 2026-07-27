@@ -15,7 +15,14 @@ public:
     // true only if a VALID packet was actually received this call
     // (passes magic/version/CRC8 in telemetry::deserialize()).
     // false — both when nothing arrived and when garbage/foreign data arrived.
+    // Does NOT touch the IRQ line: the caller must call clearInterruptFlags()
+    // once per wake-up, before draining. Calling receive() alone leaves RX_DR
+    // set, IRQ low, and no further falling edge will ever arrive.
     bool receive(telemetry::TelemetryPacket& packet);
+
+    // Releases the IRQ line by clearing RX_DR|TX_DS|MAX_RT in STATUS.
+    // Deliberately independent of the read path — see receive().
+    bool clearInterruptFlags();
 
 private:
     SPI_HandleTypeDef* hspi_;

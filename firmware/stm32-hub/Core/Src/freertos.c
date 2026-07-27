@@ -84,6 +84,11 @@ osMessageQueueId_t logQueueHandle;
 const osMessageQueueAttr_t logQueue_attributes = {
   .name = "logQueue"
 };
+/* Definitions for telemetryStateMutex */
+osMutexId_t telemetryStateMutexHandle;
+const osMutexAttr_t telemetryStateMutex_attributes = {
+  .name = "telemetryStateMutex"
+};
 /* Definitions for radioIrqSem */
 osSemaphoreId_t radioIrqSemHandle;
 const osSemaphoreAttr_t radioIrqSem_attributes = {
@@ -122,6 +127,9 @@ void MX_FREERTOS_Init(void) {
   /* USER CODE BEGIN Init */
 
   /* USER CODE END Init */
+  /* Create the mutex(es) */
+  /* creation of telemetryStateMutex */
+  telemetryStateMutexHandle = osMutexNew(&telemetryStateMutex_attributes);
 
   /* USER CODE BEGIN RTOS_MUTEX */
   /* add mutexes, ... */
@@ -198,6 +206,7 @@ void StartHeartbeatTask(void *argument)
 void StartRadioRxTask(void *argument)
 {
   /* USER CODE BEGIN StartRadioRxTask */
+  app_radio_rx_enable_irq();
   /* Infinite loop */
   for(;;)
   {
