@@ -119,7 +119,10 @@ contract):
 - Data rate: **1 Mbps** (compatible with non-plus NRF24L01 modules; switching to
   250 kbps for sensitivity is a documented experiment once the link works)
 - Payload: **fixed size, `kPacketSize` (11 bytes)** — no dynamic payload
-- Auto-ack: **on**; hardware retries: 15, retry delay ~500 µs (Enhanced ShockBurst)
+- Auto-ack: **on**; hardware retries: 15, retry delay ~1250 µs (Enhanced ShockBurst)
+  — bumped up from an initial 500 µs during milestone 9 hardware testing: that
+  window left too little margin for the hub's auto-ACK turnaround, so every
+  packet needed one hardware retry (see `docs/status.md` milestone 9)
 - Pipe address: 5-byte constant in the same header
 
 ### 3.4 Timing constants
