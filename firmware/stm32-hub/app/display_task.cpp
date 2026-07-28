@@ -19,9 +19,10 @@ St7735Display display(&hspi2,
                       { TFT_RST_GPIO_Port, TFT_RST_Pin },
                       { TFT_BL_GPIO_Port,  TFT_BL_Pin  });
 
-// Layout lives in one block so milestone 9 can add its zones without hunting
-// for numbers inside draw calls. Everything below y = 86 is deliberately left
-// empty: that is where spec 4's link status and service line go.
+// Layout lives in one block so each milestone can add its zones without
+// hunting for numbers inside draw calls. Zone 1 (values) sits above y = 86;
+// milestone 9 fills the space below it with zone 2 (link status) and zone 3
+// (service line) per spec.md §4.
 constexpr uint16_t kLabelColor = st7735::rgb565(150, 150, 150);
 
 constexpr int16_t kLabelX      = 6;
@@ -37,6 +38,34 @@ constexpr int   kPressChars  = 10;  // "1013.2 hPa"
 constexpr uint8_t kPressScale = 2;
 constexpr int16_t kPressValueX = 7;
 constexpr int16_t kPressValueY = 58;
+
+// Zone 2 (spec.md §4): link status, OK/STALE, color-coded green/red. Normal
+// text size, not zone 1's "large font" - at scale 2 the widest string below
+// would not fit the panel (16 * 12px = 192 > 128).
+constexpr int16_t kLinkValueX = kLabelX;
+constexpr int16_t kLinkValueY = 94;
+// "STALE (Ns)" widest case sized from the type, not a "realistic" guess:
+// ageMs is uint32_t, so ageMs/1000 tops out at 4294967 (7 digits) however
+// long the hub has been up. "STALE (" + 7 digits + "s)" = 16.
+constexpr int   kLinkChars   = 16;
+constexpr uint8_t kLinkScale = 1;
+
+// Zone 3 (spec.md §4): received-packet counter, loss %, SD status. Two rows,
+// not one - "RX:99999+ LOSS:100% SD:---" spelled out in full at scale 1 alone
+// needs 26 * 6 = 156px, past the 128px panel.
+// receivedCount is uint32_t (10 digits at its true max) but the panel cannot
+// fit that many digits at any legible scale, unlike zone 2's age field - so
+// the display side saturates the *value* at kServiceMaxRx instead of trying
+// to widen the field to match the type. That keeps kServiceChars a real
+// upper bound (never just a "realistic" guess that can still be exceeded),
+// at the cost of the counter reading "99999+" instead of the exact count
+// past that point.
+constexpr uint32_t kServiceMaxRx    = 99999;
+constexpr int16_t kServiceValueX    = kLabelX;
+constexpr int16_t kServiceCountersY = 108;
+constexpr int16_t kServiceSdY       = 122;
+constexpr int   kServiceChars      = 19;  // "RX:99999+ LOSS:100%"
+constexpr uint8_t kServiceScale     = 1;
 
 // Panel columns one glyph advances, including the renderer's spacing column.
 constexpr int16_t advance(uint8_t scale) {
@@ -55,6 +84,19 @@ static_assert(kTempValueX + kTempChars * advance(kTempScale) ==
 // drawValues() formats both fields through one buffer sized from this one.
 static_assert(kPressChars >= kTempChars,
               "the shared draw buffer must be sized from the widest field");
+static_assert(kLinkValueX + kLinkChars * advance(kLinkScale) <= St7735Display::kWidth,
+              "link status field runs off the panel");
+static_assert(kServiceValueX + kServiceChars * advance(kServiceScale) <= St7735Display::kWidth,
+              "service counters field runs off the panel");
+
+// Pads/truncates already-formatted text to exactly width characters. Shared
+// by drawLinkStatus and formatServiceCounters: drawText paints background
+// only in the cells it draws, so a fixed-width field needs both a minimum
+// (pad) and a maximum (truncate) - plain snprintf field width alone only
+// gives the minimum, never the maximum.
+void padToWidth(char* out, size_t n, const char* text, int width) {
+    snprintf(out, n, "%-*.*s", width, width, text);
+}
 
 // Fixed width, always: drawText paints background only in the cells it draws,
 // so a shorter value would leave the tail of a longer one on screen.
@@ -109,6 +151,65 @@ void drawValues(const TelemetrySnapshot& snap) {
                      St7735Display::kBlack, kPressScale);
 }
 
+void drawLinkStatus(const TelemetrySnapshot& snap) {
+    const uint32_t now = osKernelGetTickCount();
+    const bool stale = snap.isStale(now);
+
+    char text[kLinkChars + 1];
+    if (stale) {
+        snprintf(text, sizeof(text), "STALE (%lus)",
+                 static_cast<unsigned long>(snap.ageMs(now) / 1000));
+    } else {
+        snprintf(text, sizeof(text), "OK");
+    }
+
+    // kLinkChars is sized from ageMs's own type range (docs above), so this
+    // is a true upper bound, not a guess - padToWidth here is belt-and-braces
+    // for the pad (minimum) side, since truncation should never actually fire.
+    char buf[kLinkChars + 1];
+    padToWidth(buf, sizeof(buf), text, kLinkChars);
+
+    const uint16_t color = stale ? St7735Display::kRed : St7735Display::kGreen;
+    display.drawText(kLinkValueX, kLinkValueY, buf, color, St7735Display::kBlack, kLinkScale);
+}
+
+void formatServiceCounters(char* out, size_t n, const TelemetrySnapshot& snap) {
+    // Saturate before formatting, not after: %5lu alone would silently widen
+    // past 99999 and let the pad/truncate below start eating into LOSS - the
+    // exact bug the first fix attempt left in place. Clamping receivedCount
+    // itself makes kServiceChars a real upper bound, matching kLinkChars's
+    // type-derived guarantee, rather than another "realistic" range that can
+    // still be exceeded.
+    const bool overflowed = snap.receivedCount > kServiceMaxRx;
+    const uint32_t displayRx = overflowed ? kServiceMaxRx : snap.receivedCount;
+
+    char text[kServiceChars + 1];
+    snprintf(text, sizeof(text), "RX:%5lu%s LOSS:%3lu%%",
+             static_cast<unsigned long>(displayRx), overflowed ? "+" : "",
+             static_cast<unsigned long>(snap.lossPercent()));
+
+    padToWidth(out, n, text, kServiceChars);
+}
+
+void drawServiceLine(const TelemetrySnapshot& snap) {
+    char buf[kServiceChars + 1];
+    formatServiceCounters(buf, sizeof(buf), snap);
+    display.drawText(kServiceValueX, kServiceCountersY, buf, St7735Display::kWhite,
+                     St7735Display::kBlack, kServiceScale);
+
+    // Hardcoded placeholder: no SD logic exists before milestone 10. Fixed
+    // string, fixed width every draw, so none of the pad-to-width concerns
+    // above apply here.
+    display.drawText(kServiceValueX, kServiceSdY, "SD:---", St7735Display::kWhite,
+                     St7735Display::kBlack, kServiceScale);
+}
+
+void drawAll(const TelemetrySnapshot& snap) {
+    drawValues(snap);
+    drawLinkStatus(snap);
+    drawServiceLine(snap);
+}
+
 } // namespace
 
 void app_display_init(void) {
@@ -119,14 +220,14 @@ void app_display_init(void) {
     drawFrame();
     // An empty snapshot reads as valid == false, so the placeholders come from
     // the same path the live values will: no separate "nothing yet" branch.
-    drawValues(TelemetrySnapshot{});
+    drawAll(TelemetrySnapshot{});
     app_log_direct("ST7735 frame drawn\r\n");
 }
 
 void app_display_task(void) {
     TelemetrySnapshot snap{};
     app_telemetry_snapshot(snap);
-    drawValues(snap);
+    drawAll(snap);
 
     osDelay(kRefreshIntervalMs);
 }

@@ -13,7 +13,7 @@ TelemetrySnapshot state{};
 
 } // namespace
 
-void app_telemetry_publish(const telemetry::TelemetryPacket& packet) {
+void app_telemetry_publish(const telemetry::TelemetryPacket& packet, uint16_t lost) {
     // Read the clock before taking the lock, so the critical section holds
     // nothing but the three assignments.
     const uint32_t tick = osKernelGetTickCount();
@@ -25,6 +25,8 @@ void app_telemetry_publish(const telemetry::TelemetryPacket& packet) {
     state.packet = packet;
     state.receivedTick = tick;
     state.valid = true;
+    state.receivedCount++;
+    state.lossCount += lost;
     osMutexRelease(telemetryStateMutexHandle);
 }
 
