@@ -106,7 +106,11 @@ Design notes:
   packet fine but the ACK was lost on the way back (discovered during
   milestone 5 hardware testing — the hub saw each `seq` arrive twice in
   a row). The hub must treat a repeated `seq` as a duplicate, not a new
-  reading, when counting/displaying/logging (milestone 9).
+  reading, when counting/displaying/logging (milestone 9). "Logging" here
+  means the SD/CSV logger (milestone 10, §3.6) — the UART debug stream
+  (§2.2) is deliberately left undeduplicated: seeing every raw delivery,
+  duplicates included, is exactly what surfaced the milestone 9 hardware
+  finding in §3.3 below.
 
 ### 3.3 Radio configuration (part of the contract)
 
@@ -132,7 +136,7 @@ Named constants; nominal values tunable at implementation:
 | Constant | Nominal | Meaning |
 |---|---|---|
 | `SENSOR_INTERVAL` | 2 s | node: measure + transmit period |
-| `STALE_THRESHOLD` | 3 × `SENSOR_INTERVAL` (6 s) | hub: link considered stale after this silence (two consecutive losses tolerated) |
+| `STALE_THRESHOLD` | 6 s | hub: link considered stale after this silence. The hub's own value, not coded as a derivative of `SENSOR_INTERVAL` — deliberately decouples the UI/link-health decision from the node's transmit cadence across firmwares. Nominally chosen to tolerate two consecutive missed cycles at the nominal 2 s `SENSOR_INTERVAL`, but that relationship is not enforced anywhere in code |
 | `LOG_INTERVAL` | 10 s | hub: SD log row period |
 
 ### 3.5 Time source

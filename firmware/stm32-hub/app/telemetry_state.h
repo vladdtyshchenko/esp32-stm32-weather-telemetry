@@ -4,13 +4,16 @@
 
 #include "telemetry_packet.h"
 
-// Age threshold (docs/spec.md §3.4: 3 x SENSOR_INTERVAL) past which the hub
-// considers the link stale. In tick units so it compares directly against
-// receivedTick below (configTICK_RATE_HZ = 1000, so ticks are milliseconds).
-// Lives here rather than per-file (contrast kIrqTimeoutMs in
-// radio_rx_task.cpp) because it has two real consumers across milestones:
-// displayTask now, sdLoggerTask's age_s in milestone 10 — one definition,
-// not two copies that can drift apart.
+// Age threshold (docs/spec.md §3.4) past which the hub considers the link
+// stale. The hub's own choice, independent of the node's transmit cadence —
+// deliberately not expressed as a multiple of the node's SENSOR_INTERVAL in
+// code, the same reasoning kIrqTimeoutMs's comment in radio_rx_task.cpp gives
+// for staying decoupled from this very constant. In tick units so it compares
+// directly against receivedTick below (configTICK_RATE_HZ = 1000, so ticks
+// are milliseconds). Lives here rather than per-file (contrast kIrqTimeoutMs)
+// because it has two real consumers across milestones: displayTask now,
+// sdLoggerTask's age_s in milestone 10 — one definition, not two copies that
+// can drift apart.
 constexpr uint32_t kStaleThresholdMs = 6000;
 
 // The hub's "latest known reading", shared between radioRxTask (producer) and
@@ -39,6 +42,25 @@ struct TelemetrySnapshot {
     // False until the first valid packet arrives, so the UI can show
     // placeholders instead of presenting a zeroed packet as a reading.
     bool valid;
+
+    // now is the caller's own osKernelGetTickCount() - kept as a parameter
+    // rather than read in here, so this header stays free of any RTOS
+    // include. Age/staleness/loss% are properties of the snapshot's data,
+    // not of whatever happens to be displaying it; milestone 10's logger
+    // reuses these directly for age_s instead of re-deriving the same tick
+    // arithmetic a second time.
+    uint32_t ageMs(uint32_t now) const { return now - receivedTick; }
+
+    // !valid forces stale on its own: receivedTick is zero before the first
+    // packet ever arrives, so age alone would read "fresh" for the first
+    // kStaleThresholdMs after boot with no packet at all, which spec.md §5
+    // rules out ("screen never presents stale data as fresh").
+    bool isStale(uint32_t now) const { return !valid || ageMs(now) > kStaleThresholdMs; }
+
+    uint32_t lossPercent() const {
+        const uint32_t total = receivedCount + lossCount;
+        return total ? (lossCount * 100 / total) : 0;
+    }
 };
 
 // Publishes a freshly received packet. radioRxTask is the only producer.
