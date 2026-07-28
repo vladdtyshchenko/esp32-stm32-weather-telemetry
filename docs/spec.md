@@ -108,9 +108,8 @@ Design notes:
   a row). The hub must treat a repeated `seq` as a duplicate, not a new
   reading, when counting/displaying/logging (milestone 9). "Logging" here
   means the SD/CSV logger (milestone 10, §3.6) — the UART debug stream
-  (§2.2) is deliberately left undeduplicated: seeing every raw delivery,
-  duplicates included, is exactly what surfaced the milestone 9 hardware
-  finding in §3.3 below.
+  (§2.2) is deliberately left undeduplicated, for diagnostic visibility
+  into raw radio behavior.
 
 ### 3.3 Radio configuration (part of the contract)
 
@@ -123,9 +122,7 @@ contract):
 - Data rate: **1 Mbps** (compatible with non-plus NRF24L01 modules; switching to
   250 kbps for sensitivity is a documented experiment once the link works)
 - Payload: **fixed size, `kPacketSize` (11 bytes)** — no dynamic payload
-- Auto-ack: **on**; hardware retries: 15, retry delay **1250 µs** (Enhanced
-  ShockBurst; raised from an initial 500 µs after a milestone 9 hardware
-  finding — see git log/PR for detail)
+- Auto-ack: **on**; hardware retries: 15, retry delay **1250 µs** (Enhanced ShockBurst)
 - Pipe address: 5-byte constant in the same header
 
 ### 3.4 Timing constants
@@ -135,7 +132,7 @@ Named constants; nominal values tunable at implementation:
 | Constant | Nominal | Meaning |
 |---|---|---|
 | `SENSOR_INTERVAL` | 2 s | node: measure + transmit period |
-| `STALE_THRESHOLD` | 6 s | hub: link considered stale after this silence; the hub's own value, independent of `SENSOR_INTERVAL` by design |
+| `STALE_THRESHOLD` | 6 s | hub: link considered stale after this silence — the hub's own value, independent of `SENSOR_INTERVAL` in code; chosen to tolerate two missed transmit cycles at the nominal 2 s interval |
 | `LOG_INTERVAL` | 10 s | hub: SD log row period |
 
 ### 3.5 Time source

@@ -58,15 +58,16 @@ struct TelemetrySnapshot {
     bool isStale(uint32_t now) const { return !valid || ageMs(now) > kStaleThresholdMs; }
 
     uint32_t lossPercent() const {
-        const uint32_t total = receivedCount + lossCount;
+        // Both the sum and the multiply run in uint64_t: receivedCount +
+        // lossCount can itself wrap a uint32_t before the multiply even
+        // starts, and a percentage past 100 would break the fixed-width
+        // service line field (display_task.cpp) that assumes 0-100. The
+        // extra width costs one software division call on Cortex-M4,
+        // negligible next to a value refreshed once a second.
+        const uint64_t total = static_cast<uint64_t>(receivedCount) + lossCount;
         if (!total) {
             return 0;
         }
-        // lossCount * 100 as a plain uint32_t multiply overflows past ~42.9M
-        // losses - the same class of "silent wrong reading" the zone 3 field
-        // width fix (docs/status.md, milestone 9) addressed. The 64-bit
-        // intermediate is one extra software-division call on Cortex-M4,
-        // negligible next to a value refreshed once a second.
         return static_cast<uint32_t>((static_cast<uint64_t>(lossCount) * 100) / total);
     }
 };
