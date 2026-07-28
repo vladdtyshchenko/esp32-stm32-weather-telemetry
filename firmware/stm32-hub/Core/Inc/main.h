@@ -68,6 +68,8 @@ void Error_Handler(void);
 #define NRF_IRQ_Pin_EXTI_IRQn EXTI9_5_IRQn
 #define TFT_BL_Pin GPIO_PIN_8
 #define TFT_BL_GPIO_Port GPIOA
+#define SD_CS_Pin GPIO_PIN_2
+#define SD_CS_GPIO_Port GPIOD
 #define NRF_CE_Pin GPIO_PIN_4
 #define NRF_CE_GPIO_Port GPIOB
 #define NRF_CSN_Pin GPIO_PIN_6
