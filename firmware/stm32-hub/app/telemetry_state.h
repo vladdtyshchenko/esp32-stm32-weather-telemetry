@@ -59,7 +59,15 @@ struct TelemetrySnapshot {
 
     uint32_t lossPercent() const {
         const uint32_t total = receivedCount + lossCount;
-        return total ? (lossCount * 100 / total) : 0;
+        if (!total) {
+            return 0;
+        }
+        // lossCount * 100 as a plain uint32_t multiply overflows past ~42.9M
+        // losses - the same class of "silent wrong reading" the zone 3 field
+        // width fix (docs/status.md, milestone 9) addressed. The 64-bit
+        // intermediate is one extra software-division call on Cortex-M4,
+        // negligible next to a value refreshed once a second.
+        return static_cast<uint32_t>((static_cast<uint64_t>(lossCount) * 100) / total);
     }
 };
 

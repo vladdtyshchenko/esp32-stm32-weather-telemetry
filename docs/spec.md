@@ -123,10 +123,9 @@ contract):
 - Data rate: **1 Mbps** (compatible with non-plus NRF24L01 modules; switching to
   250 kbps for sensitivity is a documented experiment once the link works)
 - Payload: **fixed size, `kPacketSize` (11 bytes)** — no dynamic payload
-- Auto-ack: **on**; hardware retries: 15, retry delay ~1250 µs (Enhanced ShockBurst)
-  — bumped up from an initial 500 µs during milestone 9 hardware testing: that
-  window left too little margin for the hub's auto-ACK turnaround, so every
-  packet needed one hardware retry (see `docs/status.md` milestone 9)
+- Auto-ack: **on**; hardware retries: 15, retry delay **1250 µs** (Enhanced
+  ShockBurst; raised from an initial 500 µs after a milestone 9 hardware
+  finding — see git log/PR for detail)
 - Pipe address: 5-byte constant in the same header
 
 ### 3.4 Timing constants
@@ -136,7 +135,7 @@ Named constants; nominal values tunable at implementation:
 | Constant | Nominal | Meaning |
 |---|---|---|
 | `SENSOR_INTERVAL` | 2 s | node: measure + transmit period |
-| `STALE_THRESHOLD` | 6 s | hub: link considered stale after this silence. The hub's own value, not coded as a derivative of `SENSOR_INTERVAL` — deliberately decouples the UI/link-health decision from the node's transmit cadence across firmwares. Nominally chosen to tolerate two consecutive missed cycles at the nominal 2 s `SENSOR_INTERVAL`, but that relationship is not enforced anywhere in code |
+| `STALE_THRESHOLD` | 6 s | hub: link considered stale after this silence; the hub's own value, independent of `SENSOR_INTERVAL` by design |
 | `LOG_INTERVAL` | 10 s | hub: SD log row period |
 
 ### 3.5 Time source

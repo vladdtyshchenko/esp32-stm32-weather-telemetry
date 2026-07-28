@@ -21,11 +21,11 @@ constexpr uint8_t kRadioChannel = 108;
 constexpr bool kAutoAckEnabled = true;
 
 // Raw register units (0-15): actual delay = (kAutoRetransmitDelay + 1) * 250us.
-// 4 -> 1250us (spec.md §3.3) - raised from an initial 1 (500us) during
-// milestone 9 hardware testing: that window left too little margin for the
-// hub's auto-ACK turnaround, so every packet needed one hardware retry (see
-// docs/status.md milestone 9). Same numeric value feeds RF24's setRetries()
-// and the STM32 driver's SETUP_RETR register directly, unchanged.
+// 4 -> 1250us (spec.md §3.3) - raised from an initial 1 (500us): that window
+// left too little margin for the hub's auto-ACK turnaround, so every packet
+// needed one hardware retry (milestone 9 hardware finding, see git log/PR).
+// Same numeric value feeds RF24's setRetries() and the STM32 driver's
+// SETUP_RETR register directly, unchanged.
 constexpr uint8_t kAutoRetransmitDelay = 4;
 constexpr uint8_t kAutoRetransmitCount = 15;
 

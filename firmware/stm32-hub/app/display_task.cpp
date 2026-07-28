@@ -51,12 +51,20 @@ constexpr int   kLinkChars   = 16;
 constexpr uint8_t kLinkScale = 1;
 
 // Zone 3 (spec.md §4): received-packet counter, loss %, SD status. Two rows,
-// not one - "RX:99999 LOSS:100% SD:---" spelled out in full at scale 1 alone
-// needs 25 * 6 = 150px, past the 128px panel.
+// not one - "RX:99999+ LOSS:100% SD:---" spelled out in full at scale 1 alone
+// needs 26 * 6 = 156px, past the 128px panel.
+// receivedCount is uint32_t (10 digits at its true max) but the panel cannot
+// fit that many digits at any legible scale, unlike zone 2's age field - so
+// the display side saturates the *value* at kServiceMaxRx instead of trying
+// to widen the field to match the type. That keeps kServiceChars a real
+// upper bound (never just a "realistic" guess that can still be exceeded),
+// at the cost of the counter reading "99999+" instead of the exact count
+// past that point.
+constexpr uint32_t kServiceMaxRx    = 99999;
 constexpr int16_t kServiceValueX    = kLabelX;
 constexpr int16_t kServiceCountersY = 108;
 constexpr int16_t kServiceSdY       = 122;
-constexpr int   kServiceChars      = 18;  // "RX:99999 LOSS:100%"
+constexpr int   kServiceChars      = 19;  // "RX:99999+ LOSS:100%"
 constexpr uint8_t kServiceScale     = 1;
 
 // Panel columns one glyph advances, including the renderer's spacing column.
@@ -80,6 +88,15 @@ static_assert(kLinkValueX + kLinkChars * advance(kLinkScale) <= St7735Display::k
               "link status field runs off the panel");
 static_assert(kServiceValueX + kServiceChars * advance(kServiceScale) <= St7735Display::kWidth,
               "service counters field runs off the panel");
+
+// Pads/truncates already-formatted text to exactly width characters. Shared
+// by drawLinkStatus and formatServiceCounters: drawText paints background
+// only in the cells it draws, so a fixed-width field needs both a minimum
+// (pad) and a maximum (truncate) - plain snprintf field width alone only
+// gives the minimum, never the maximum.
+void padToWidth(char* out, size_t n, const char* text, int width) {
+    snprintf(out, n, "%-*.*s", width, width, text);
+}
 
 // Fixed width, always: drawText paints background only in the cells it draws,
 // so a shorter value would leave the tail of a longer one on screen.
@@ -146,30 +163,32 @@ void drawLinkStatus(const TelemetrySnapshot& snap) {
         snprintf(text, sizeof(text), "OK");
     }
 
-    // Width and precision both pinned to kLinkChars: drawText paints
-    // background only in the cells it draws, so a shorter string over a
-    // longer one leaves the tail on screen (same reasoning as the value
-    // fields above) - precision additionally guarantees the widest possible
-    // STALE age (kLinkChars is sized from ageMs's own type range) can never
-    // overrun the fixed field either.
+    // kLinkChars is sized from ageMs's own type range (docs above), so this
+    // is a true upper bound, not a guess - padToWidth here is belt-and-braces
+    // for the pad (minimum) side, since truncation should never actually fire.
     char buf[kLinkChars + 1];
-    snprintf(buf, sizeof(buf), "%-*.*s", kLinkChars, kLinkChars, text);
+    padToWidth(buf, sizeof(buf), text, kLinkChars);
 
     const uint16_t color = stale ? St7735Display::kRed : St7735Display::kGreen;
     display.drawText(kLinkValueX, kLinkValueY, buf, color, St7735Display::kBlack, kLinkScale);
 }
 
 void formatServiceCounters(char* out, size_t n, const TelemetrySnapshot& snap) {
-    char text[24];
-    snprintf(text, sizeof(text), "RX:%5lu LOSS:%3lu%%",
-             static_cast<unsigned long>(snap.receivedCount),
+    // Saturate before formatting, not after: %5lu alone would silently widen
+    // past 99999 and let the pad/truncate below start eating into LOSS - the
+    // exact bug the first fix attempt left in place. Clamping receivedCount
+    // itself makes kServiceChars a real upper bound, matching kLinkChars's
+    // type-derived guarantee, rather than another "realistic" range that can
+    // still be exceeded.
+    const bool overflowed = snap.receivedCount > kServiceMaxRx;
+    const uint32_t displayRx = overflowed ? kServiceMaxRx : snap.receivedCount;
+
+    char text[kServiceChars + 1];
+    snprintf(text, sizeof(text), "RX:%5lu%s LOSS:%3lu%%",
+             static_cast<unsigned long>(displayRx), overflowed ? "+" : "",
              static_cast<unsigned long>(snap.lossPercent()));
 
-    // Same width+precision reasoning as drawLinkStatus: %5lu/%3lu only pad to
-    // a constant width inside their assumed range (up to 99999 received, 0-100
-    // loss%); past that they widen instead of truncating, which the fixed
-    // pad alone would not catch.
-    snprintf(out, n, "%-*.*s", kServiceChars, kServiceChars, text);
+    padToWidth(out, n, text, kServiceChars);
 }
 
 void drawServiceLine(const TelemetrySnapshot& snap) {
