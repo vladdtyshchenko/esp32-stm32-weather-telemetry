@@ -8,6 +8,7 @@
 #include "logger_task.h"
 #include "sd_card.h"
 #include "sd_disk.h"
+#include "telemetry_state.h"
 
 namespace {
 
@@ -21,38 +22,38 @@ namespace {
 FATFS fs;
 FIL file;
 
+// True while the volume is mounted and the log file is open, i.e. while a row
+// can actually be written. One flag, decided in one place: step 5's service
+// line reads this for SD:OK / SD:ERR (docs/spec.md §4) rather than each
+// consumer re-deriving "is the card working" from evidence of its own.
+bool logging = false;
+
+// docs/spec.md §3.4. Kept here rather than beside kStaleThresholdMs in
+// telemetry_state.h, for exactly the reason that header gives for its own
+// choice: that constant has two consumers in different tasks, this one has a
+// single consumer and no business crossing a task boundary.
+constexpr uint32_t kLogIntervalMs = 10000;
+
+// configTICK_RATE_HZ is 1000, so a tick is a millisecond - the same assumption
+// TelemetrySnapshot::ageMs() is written against.
+constexpr uint32_t kTicksPerSecond = 1000;
+
+// LOG_NNNN.CSV: eight characters, a dot and three, so it survives _USE_LFN
+// being 0 without a long-name buffer.
+constexpr char kNamePrefix[] = "LOG_";
+constexpr char kNameSuffix[] = ".CSV";
+constexpr size_t kPrefixLength = sizeof(kNamePrefix) - 1;
+constexpr int kNumberDigits = 4;
+constexpr unsigned kMaxLogNumber = 9999;
+// "LOG_9999.CSV" plus its terminator, rounded up.
+constexpr size_t kPathSize = 16;
+
+constexpr char kHeader[] = "uptime_s,temp_c,pressure_pa,seq,age_s\r\n";
+
 // f_mount's "mount now" option. The lazy form defers the real mount to the
 // first file operation, which would report the card's failures against
 // whichever call happened to touch it first rather than against the mount.
 constexpr BYTE kMountNow = 1;
-
-// _USE_LFN is 0, so names are 8.3 and this is exactly the shape LOG_NNNN.CSV
-// will be in step 4.
-constexpr char kTestPath[] = "TEST.TXT";
-
-// A quarter of the task's stack in one buffer, so it lives here rather than
-// inside the probe. Only one function ever touches it.
-uint8_t block[SdCard::kBlockSize];
-
-// Every partitioned or formatted card ends its first sector with 0x55 0xAA.
-// Checking it is the cheapest proof that a real block came back instead of a
-// buffer full of idle bytes - a card that answers nothing would leave 0xFF
-// here, and one that answers wrongly would leave something else. Counted
-// separately from the read's own verdict, because "readBlock said yes" and
-// "the bytes are the ones on the card" are two different claims.
-constexpr uint32_t kSignatureOffset = 510;
-constexpr uint8_t kSignatureLow  = 0x55;
-constexpr uint8_t kSignatureHigh = 0xAA;
-
-// One read says little about a fault that comes and goes, and this one did:
-// the count is what turned "sometimes fails" into evidence. Kept as the smoke
-// test that the block layer still works underneath the filesystem now sitting
-// on it.
-constexpr int kReadSamples = 20;
-constexpr uint32_t kReadSpacingMs = 100;
-
-// Spacing between whole rounds, and the head start before the first.
-constexpr uint32_t kRoundPauseMs = 5000;
 
 // No default here either, for the same reason stageName() has none: a new card
 // class should stop the build rather than quietly print as an existing one.
@@ -123,9 +124,7 @@ const char* resultName(FRESULT res) {
 // Every FatFs failure is reported with the driver's own verdict beside it,
 // because FR_DISK_ERR alone says no more than "something underneath me
 // failed". Next to "CMD24 data response, byte 0B" it says the card rejected
-// the block over its CRC. That pairing is what stage() and lastByte() are for,
-// and this step is the first that can produce it: CMD24 has been written and
-// reviewed, but never once executed against real hardware.
+// the block over its CRC. That pairing is what stage() and lastByte() are for.
 void reportFailure(const char* what, FRESULT res) {
     SdCard& card = sd_disk_card();
 
@@ -136,7 +135,104 @@ void reportFailure(const char* what, FRESULT res) {
     app_log(line);
 }
 
-bool mount() {
+// True only for names shaped exactly like a log file, so that whatever else
+// lives on the card cannot shift the numbering. Reading past the end is
+// impossible: a name that stops early fails the digit test on its terminator.
+bool parseLogNumber(const char* name, unsigned& number) {
+    if (strncmp(name, kNamePrefix, kPrefixLength) != 0) {
+        return false;
+    }
+
+    unsigned value = 0;
+    for (size_t i = kPrefixLength; i < kPrefixLength + kNumberDigits; ++i) {
+        if (name[i] < '0' || name[i] > '9') {
+            return false;
+        }
+        value = value * 10 + static_cast<unsigned>(name[i] - '0');
+    }
+
+    if (strcmp(name + kPrefixLength + kNumberDigits, kNameSuffix) != 0) {
+        return false;
+    }
+
+    number = value;
+    return true;
+}
+
+// One file per boot (docs/spec.md §3.6), so the number has to be one above the
+// highest already on the card. Found in a single pass over the directory
+// rather than by asking f_stat about LOG_0001, LOG_0002 and so on: each of
+// those is a search of the whole directory, so probing for the first free
+// number costs a scan per candidate and grows quadratically with the number of
+// boots the card has seen. One f_readdir walk is linear and is what §3.6 means
+// by scanning.
+bool chooseLogPath(char* path, size_t size) {
+    DIR dir;
+    FRESULT res = f_opendir(&dir, "/");
+    if (res != FR_OK) {
+        reportFailure("opendir", res);
+        return false;
+    }
+
+    unsigned highest = 0;
+    FILINFO info;
+    for (;;) {
+        res = f_readdir(&dir, &info);
+        if (res != FR_OK) {
+            reportFailure("readdir", res);
+            f_closedir(&dir);
+            return false;
+        }
+        // An empty name is how f_readdir reports the end of the directory.
+        if (info.fname[0] == '\0') {
+            break;
+        }
+
+        unsigned number = 0;
+        if (parseLogNumber(info.fname, number) && number > highest) {
+            highest = number;
+        }
+    }
+    f_closedir(&dir);
+
+    if (highest >= kMaxLogNumber) {
+        // Four digits is what the 8.3 name affords, and rolling over would
+        // start overwriting the oldest logs - refusing is the honest end.
+        app_log("SD: log numbers exhausted, archive the card\r\n");
+        return false;
+    }
+
+    // The width is written out rather than passed as "%0*u": the build links
+    // newlib's nano printf, and there is no reason to depend on which of the
+    // full format language that variant implements. It has to agree with
+    // kNumberDigits, which is what parseLogNumber reads back.
+    snprintf(path, size, "%s%04u%s", kNamePrefix, highest + 1, kNameSuffix);
+    return true;
+}
+
+bool writeAll(const char* text, UINT length) {
+    UINT written = 0;
+    const FRESULT res = f_write(&file, text, length, &written);
+    if (res != FR_OK) {
+        reportFailure("write", res);
+        return false;
+    }
+
+    // f_write answers FR_OK for a short write as well - how much actually went
+    // out is a separate value, and the only one that says the whole line
+    // reached the card. A full card fails exactly this way, silently.
+    if (written != length) {
+        char line[80];
+        snprintf(line, sizeof(line), "SD: short write, %lu of %lu bytes - card full?\r\n",
+                 static_cast<unsigned long>(written),
+                 static_cast<unsigned long>(length));
+        app_log(line);
+        return false;
+    }
+    return true;
+}
+
+bool startLogging() {
     // CubeMX's diskio.c calls disk_initialize once and latches the result:
     // after the first success every later call answers "already initialised"
     // without reaching USER_initialize at all. A card swapped while the hub
@@ -151,129 +247,136 @@ bool mount() {
         sd_disk_init();
     }
 
-    const FRESULT res = f_mount(&fs, USERPath, kMountNow);
+    FRESULT res = f_mount(&fs, USERPath, kMountNow);
     if (res != FR_OK) {
         reportFailure("mount", res);
         return false;
     }
 
-    char line[64];
-    snprintf(line, sizeof(line), "SD: mounted, card type %s\r\n",
+    char path[kPathSize];
+    if (!chooseLogPath(path, sizeof(path))) {
+        return false;
+    }
+
+    // FA_CREATE_NEW rather than an append: the number was chosen as one past
+    // everything on this card, so an existing file would mean the scan and the
+    // card disagree, and appending would bury someone else's rows under ours.
+    // It also decides what a card swapped mid-run gets - a new file, because a
+    // different card is a different archive, and uptime_s would otherwise jump
+    // inside one file.
+    res = f_open(&file, path, FA_WRITE | FA_CREATE_NEW);
+    if (res != FR_OK) {
+        reportFailure("open", res);
+        return false;
+    }
+
+    if (!writeAll(kHeader, static_cast<UINT>(sizeof(kHeader) - 1))) {
+        f_close(&file);
+        return false;
+    }
+
+    char line[80];
+    snprintf(line, sizeof(line), "SD: logging to %s, card type %s\r\n", path,
              typeName(sd_disk_card().type()));
     app_log(line);
     return true;
 }
 
-void sampleReads() {
-    SdCard& card = sd_disk_card();
-
-    // Only the last failure is kept: they have all looked alike so far, and one
-    // line per failed read would bury the count that the run is actually for.
-    char failure[112] = "";
-    int reads = 0;
-    int signatures = 0;
-
-    for (int i = 0; i < kReadSamples; ++i) {
-        // Reading block 0 under a mounted volume is safe - it is a read, and
-        // FatFs holds no state about it. Nothing brings the card back between
-        // samples any more: the first failure withdraws readiness and the rest
-        // of the run is refused at once, which is what the diskio glue does
-        // too. The count therefore reads "how far it got" rather than "how
-        // often it fails" - the fault that needed the second measurement was
-        // the module, and that module is gone.
-        if (card.readBlock(0, block)) {
-            ++reads;
-            if (block[kSignatureOffset] == kSignatureLow &&
-                block[kSignatureOffset + 1] == kSignatureHigh) {
-                ++signatures;
-            }
-        } else {
-            snprintf(failure, sizeof(failure), "SD: last failure at %s, byte %02X\r\n",
-                     stageName(card.stage()), card.lastByte());
-        }
-        osDelay(kReadSpacingMs);
-    }
-
-    char line[80];
-    snprintf(line, sizeof(line), "SD: reads ok %d/%d, signature ok %d, faults %lu\r\n",
-             reads, kReadSamples, signatures,
-             static_cast<unsigned long>(card.spiFaults()));
-    app_log(line);
-
-    if (failure[0] != '\0') {
-        app_log(failure);
-    }
+void stopLogging() {
+    // The result is deliberately discarded. This runs only after something has
+    // already failed, and the next interval remounts from scratch anyway - so
+    // there is nothing a close error could change here except to report a
+    // second failure for the same event.
+    f_close(&file);
+    logging = false;
 }
 
-void writeTestFile() {
-    FRESULT res = f_open(&file, kTestPath, FA_WRITE | FA_CREATE_ALWAYS);
+bool writeRow() {
+    TelemetrySnapshot snapshot;
+    app_telemetry_snapshot(snapshot);
+
+    const uint32_t now = osKernelGetTickCount();
+    const unsigned long uptimeS = now / kTicksPerSecond;
+
+    char row[80];
+    if (snapshot.valid) {
+        // temp_c_x100 is hundredths of a degree in an int16_t, and printing it
+        // as a decimal needs the sign carried on its own. Dividing a negative
+        // by 100 truncates toward zero and leaves a negative remainder, so
+        // "%d.%02d" turns -1234 into "-12.-34"; and taking the magnitude first
+        // without keeping the sign turns -50 into "0.50", the minus lost along
+        // with the integer part. %f is no answer either: float support in
+        // newlib's printf has to be linked in deliberately and costs kilobytes
+        // for this one field.
+        const int hundredths = snapshot.packet.temp_c_x100;
+        const char* sign = (hundredths < 0) ? "-" : "";
+        const unsigned magnitude =
+            static_cast<unsigned>(hundredths < 0 ? -hundredths : hundredths);
+
+        snprintf(row, sizeof(row), "%lu,%s%u.%02u,%lu,%u,%lu\r\n",
+                 uptimeS, sign, magnitude / 100, magnitude % 100,
+                 static_cast<unsigned long>(snapshot.packet.pressure_pa),
+                 static_cast<unsigned>(snapshot.packet.seq),
+                 static_cast<unsigned long>(snapshot.ageMs(now) / kTicksPerSecond));
+    } else {
+        // Nothing has ever been received, and the row says so by leaving the
+        // fields empty rather than by not existing. A gap in the file reads as
+        // "the hub was off"; an empty row is evidence that it was running and
+        // hearing nothing, which is the same honesty §3.6 asks age_s for,
+        // taken to its limit.
+        snprintf(row, sizeof(row), "%lu,,,,\r\n", uptimeS);
+    }
+
+    if (!writeAll(row, static_cast<UINT>(strlen(row)))) {
+        return false;
+    }
+
+    // f_sync after every row (§3.6). Until it runs, the bytes can be in their
+    // clusters while the directory entry still records the old size, which
+    // leaves them unreachable - so this is what makes a row survive a power
+    // cut, and the cost of one row per ten seconds is nothing.
+    const FRESULT res = f_sync(&file);
     if (res != FR_OK) {
-        reportFailure("open", res);
-        return;
+        reportFailure("sync", res);
+        return false;
     }
 
-    char text[64];
-    snprintf(text, sizeof(text), "milestone 10 step 3, tick %lu\r\n",
-             static_cast<unsigned long>(osKernelGetTickCount()));
-    // Measured rather than taken from snprintf's return value, which is the
-    // length the text *would* have had: a truncated line would otherwise send
-    // f_write past the end of the buffer.
-    const UINT length = static_cast<UINT>(strlen(text));
-
-    UINT written = 0;
-    res = f_write(&file, text, length, &written);
-    if (res != FR_OK) {
-        reportFailure("write", res);
-        f_close(&file);
-        return;
-    }
-
-    // f_write answers FR_OK for a short write as well - how much actually went
-    // out is a separate value, and the only one that says the whole line
-    // reached the card. Worth its own message rather than a silent success,
-    // because a full card fails exactly this way.
-    if (written != length) {
-        char line[80];
-        snprintf(line, sizeof(line), "SD: short write, %lu of %lu bytes\r\n",
-                 static_cast<unsigned long>(written),
-                 static_cast<unsigned long>(length));
-        app_log(line);
-    }
-
-    // f_close is what finally puts the directory entry and the FAT on the card,
-    // and where CTRL_SYNC reaches the diskio glue for the first time. Its
-    // failure means the data is not on the medium however well the write went,
-    // so it is reported rather than discarded.
-    res = f_close(&file);
-    if (res != FR_OK) {
-        reportFailure("close", res);
-        return;
-    }
-
-    char line[64];
-    snprintf(line, sizeof(line), "SD: wrote %s, %lu bytes\r\n", kTestPath,
-             static_cast<unsigned long>(written));
-    app_log(line);
+    // Echoed verbatim, so what the serial monitor shows is character for
+    // character what went onto the card.
+    app_log(row);
+    return true;
 }
 
 } // namespace
 
 void app_sd_logger_task(void) {
-    // Delay first, work second: the same pause that spaces the rounds also
-    // gives the serial monitor time to attach before the first one, with no
-    // "have I run yet" flag to carry. Repeating rather than running once is
-    // what lets a card be swapped without resetting the board - every round
-    // mounts again from scratch, which is the remount of docs/spec.md §5 in
-    // miniature.
-    //
-    // The pause is still a probe's, not the logger's: §5 puts the retry on
-    // LOG_INTERVAL (10 s, §3.4), and step 4 is where that constant arrives.
-    osDelay(kRoundPauseMs);
+    // Anchored rather than delayed: osDelay would add however long a row takes
+    // to every period, and that drift would show in uptime_s itself. The first
+    // deadline is one whole interval out, which also lets the serial monitor
+    // attach before anything is reported.
+    static uint32_t nextRow = osKernelGetTickCount() + kLogIntervalMs;
 
-    if (!mount()) {
-        return;
+    const uint32_t now = osKernelGetTickCount();
+    if (static_cast<int32_t>(nextRow - now) <= 0) {
+        // A round that overran its interval resynchronises instead of chasing
+        // the schedule: bunched rows help nobody, and osDelayUntil does not
+        // wait at all for a deadline already past, which would leave this task
+        // spinning through every missed one.
+        nextRow = now + kLogIntervalMs;
+    }
+    osDelayUntil(nextRow);
+    nextRow += kLogIntervalMs;
+
+    // Retried here and nowhere else, which is what docs/spec.md §5 asks for:
+    // the loop's period already is LOG_INTERVAL, so a card that is absent,
+    // swapped or failing gets exactly one attempt per interval without a timer
+    // of its own. Whatever happens below, the radio and the display are other
+    // tasks and never wait on any of it.
+    if (!logging) {
+        logging = startLogging();
     }
 
-    sampleReads();
-    writeTestFile();
+    if (logging && !writeRow()) {
+        stopLogging();
+    }
 }
