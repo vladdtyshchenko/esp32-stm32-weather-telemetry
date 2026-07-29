@@ -75,6 +75,9 @@ constexpr uint32_t kCardCapacityStatus  = 0x40000000;
 constexpr int kWarmUpBytes = 10;
 // Recovery budget: one block, its token and CRC, plus slack.
 constexpr int kRecoveryBytes = 1024;
+// Enough to finish a block in either direction: the start token, the data and
+// the CRC, plus the write's one-byte data response and a little slack.
+constexpr int kOpenBlockBytes = static_cast<int>(SdCard::kBlockSize) + 8;
 // Idle bytes in a row that mean the line is genuinely released. A card still
 // streaming a block can emit a lone 0xFF as ordinary payload, so a single one
 // proves nothing.
@@ -197,6 +200,14 @@ uint8_t SdCard::warmUp() {
     // The last one clocked: init()'s idle-line check judges the bus at the
     // moment the warm-up ended, which is the moment its first command starts.
     return level;
+}
+
+void SdCard::finishOpenBlock() {
+    select();
+    for (int i = 0; i < kOpenBlockBytes; ++i) {
+        exchange(kIdleByte);
+    }
+    deselect();
 }
 
 bool SdCard::recoverBus() {
@@ -451,11 +462,27 @@ bool SdCard::init() {
     spiFaults_ = 0;
     setSlowClock();
 
-    uint8_t idleLine = warmUp();
+    // Whatever the card was doing when this MCU last stopped, it is still
+    // doing: its own supply never dropped, only ours restarted. Both
+    // directions have to be finished before the bus can be judged, and only
+    // one of them is visible. A card interrupted mid-read goes on driving
+    // MISO, which the idle check below would catch on its own; but a card
+    // interrupted in a write's data phase is *receiving*, drives nothing, and
+    // leaves the line looking perfectly idle while it silently counts the CMD0
+    // frames that follow as the remainder of its block. Hence unconditional
+    // clocks rather than clocks only when the line looks wrong - the case that
+    // needs them most is the one that looks fine.
+    //
+    // Harmless to a healthy card: MOSI is held high throughout, so there is no
+    // start bit and nothing that can be read as a command.
+    finishOpenBlock();
+
+    const uint8_t idleLine = warmUp();
 
     // A deselected card releases MISO, so with a pull-up on the line these
     // warm-up bytes must read as ones. Anything else means the line is being
-    // held down, and no command below could ever be heard over it.
+    // held down by a card that the clocks above did not free, and no command
+    // below could ever be heard over it.
     //
     // The pull-up is the module's, not the MCU's - PC11 is left GPIO_NOPULL.
     // That is a property of the board this runs on rather than a rule: the
@@ -464,16 +491,7 @@ bool SdCard::init() {
     // is ever wired in, this step stops meaning what it says here, and PC11
     // has to supply the pull-up instead.
     if (idleLine != kIdleByte) {
-        // Not necessarily a dead bus: most often it is last run's card, still
-        // clocking out a block nobody is reading any more. Give it the clocks
-        // it is waiting for, then judge the line again.
-        if (!recoverBus()) {
-            return fail(Stage::kBusIdle, idleLine);
-        }
-        idleLine = warmUp();
-        if (idleLine != kIdleByte) {
-            return fail(Stage::kBusIdle, idleLine);
-        }
+        return fail(Stage::kBusIdle, idleLine);
     }
 
     select();

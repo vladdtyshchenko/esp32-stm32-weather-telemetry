@@ -158,12 +158,21 @@ private:
     // still sending.
     void drainAndWithdraw();
 
-    // Clocks a card that is still driving MISO until it lets go. A card
-    // interrupted mid-block goes on sending the rest of that block, and it
-    // survives an MCU reset still doing so - its own supply never dropped,
-    // only ours restarted. Clocking the remainder out with CS low is the only
-    // way back short of unplugging the board, which is why this runs before
-    // init() is allowed to give up on a low idle line.
+    // A whole block's worth of clocks with CS low, given unconditionally at
+    // the start of init(). A card interrupted mid-block is still in the middle
+    // of it after an MCU reset - its own supply never dropped, only ours
+    // restarted - and the two directions look nothing alike from here: an
+    // interrupted read keeps driving MISO, while an interrupted write is
+    // receiving, drives nothing, and would swallow the bring-up's own commands
+    // as the rest of its data. Only the first can be detected, so both are
+    // treated: these clocks finish either one.
+    void finishOpenBlock();
+
+    // Clocks a card that is still driving MISO until it lets go, stopping as
+    // soon as it does. The bounded, opportunistic form of the above, used
+    // after a failed transfer: it quietens the bus at once instead of leaving
+    // a card streaming until the next remount, which is where finishOpenBlock()
+    // does the thorough job.
     bool recoverBus();
 
     // The command sequence itself, with CS already held low by init() for its
