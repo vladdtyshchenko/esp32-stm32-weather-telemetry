@@ -15,7 +15,9 @@ C++ drivers on top of the ST HAL.
 
 ## Demo
 
-**[▶ One-minute demo video](docs/media/demo.mp4)** — every failure path in the spec, in order:
+https://github.com/user-attachments/assets/559bd512-023e-4580-a729-beacaeec6d6e
+
+One minute, every failure path in the spec, in order:
 
 | Time | What happens | What the screen does |
 |---|---|---|
@@ -24,6 +26,9 @@ C++ drivers on top of the ST HAL.
 | Node off | ESP32 powered down | Link status turns red and counts the silence: `STALE (12s)`. The last values stay on screen, but they are no longer labeled fresh |
 | Card out | microSD pulled mid-run | Service line turns `SD:ERR` — radio and display never stall waiting for it |
 | Card back in | microSD reinserted | Back to `SD:OK` within one log interval, and the run continues in a **new** `LOG_NNNN.CSV` |
+
+The clip above is a compressed copy sized for GitHub's inline player; the full-quality
+original is committed at [`docs/media/demo.mp4`](docs/media/demo.mp4).
 
 ## What it does
 
