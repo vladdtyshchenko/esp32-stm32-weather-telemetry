@@ -60,6 +60,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     app/telemetry_state.cpp
     app/sd_logger_task.cpp
     sd/sd_card.cpp
+    sd/sd_disk.cpp
 )
 
 # Add include paths

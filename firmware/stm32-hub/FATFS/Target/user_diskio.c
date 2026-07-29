@@ -36,6 +36,11 @@
 #include <string.h>
 #include "ff_gen_drv.h"
 
+/* The card itself is a C++ class; sd_disk.h is the C-callable face of it, so
+   that this file - which CubeMX regenerates, keeping only these USER CODE
+   sections - carries the translation into FatFs's vocabulary and nothing more. */
+#include "sd_disk.h"
+
 /* Private typedef -----------------------------------------------------------*/
 /* Private define ------------------------------------------------------------*/
 
@@ -81,7 +86,9 @@ DSTATUS USER_initialize (
 )
 {
   /* USER CODE BEGIN INIT */
-    Stat = STA_NOINIT;
+    /* f_mount reaches this by itself through find_volume() whenever Stat still
+       says STA_NOINIT, so nothing above has to bring the card up by hand. */
+    Stat = sd_disk_init() ? 0 : STA_NOINIT;
     return Stat;
   /* USER CODE END INIT */
 }
@@ -96,7 +103,11 @@ DSTATUS USER_status (
 )
 {
   /* USER CODE BEGIN STATUS */
-    Stat = STA_NOINIT;
+    /* Believed, not known: a card pulled from the socket leaves a bus that
+       still looks idle, so this stays clear until an operation fails against
+       it. The retry that docs/spec.md §5 asks for therefore gates on a failed
+       f_* call, never on this bit. */
+    Stat = sd_disk_ready() ? 0 : STA_NOINIT;
     return Stat;
   /* USER CODE END STATUS */
 }
@@ -117,7 +128,11 @@ DRESULT USER_read (
 )
 {
   /* USER CODE BEGIN READ */
-    return RES_OK;
+    if (Stat & STA_NOINIT) return RES_NOTRDY;
+    /* One error for everything the card can fail at: RES_WRPRT needs a
+       write-protect line this module does not bring out, and the finer reason
+       is in sd_disk_card().stage(), where a person can read it. */
+    return sd_disk_read(buff, sector, count) ? RES_OK : RES_ERROR;
   /* USER CODE END READ */
 }
 
@@ -138,8 +153,8 @@ DRESULT USER_write (
 )
 {
   /* USER CODE BEGIN WRITE */
-  /* USER CODE HERE */
-    return RES_OK;
+    if (Stat & STA_NOINIT) return RES_NOTRDY;
+    return sd_disk_write(buff, sector, count) ? RES_OK : RES_ERROR;
   /* USER CODE END WRITE */
 }
 #endif /* _USE_WRITE == 1 */
@@ -159,8 +174,25 @@ DRESULT USER_ioctl (
 )
 {
   /* USER CODE BEGIN IOCTL */
-    DRESULT res = RES_ERROR;
-    return res;
+    if (Stat & STA_NOINIT) return RES_NOTRDY;
+
+    switch (cmd)
+    {
+    case CTRL_SYNC:
+      /* Nothing is held back to flush: sd_disk_write() returns only after the
+         card has finished programming the block (the busy wait at the end of
+         SdCard::writeData), and this driver keeps no write cache. */
+      return RES_OK;
+
+    default:
+      /* Every other generic code is conditional on a setting this project
+         turns off, so being asked for one means an assumption here is wrong -
+         better said out loud than answered with a plausible number.
+         GET_SECTOR_COUNT and GET_BLOCK_SIZE serve f_mkfs (_USE_MKFS 0);
+         GET_SECTOR_SIZE is only asked when _MIN_SS != _MAX_SS (both 512);
+         CTRL_TRIM needs _USE_TRIM. */
+      return RES_PARERR;
+    }
   /* USER CODE END IOCTL */
 }
 #endif /* _USE_IOCTL == 1 */

@@ -4,13 +4,10 @@
 
 #include "cmsis_os2.h"
 #include "logger_task.h"
-#include "main.h"
 #include "sd_card.h"
-#include "spi.h"
+#include "sd_disk.h"
 
 namespace {
-
-SdCard card(&hspi3, { SD_CS_GPIO_Port, SD_CS_Pin });
 
 // A quarter of the task's stack in one buffer, so it lives here rather than
 // inside the probe. Only one function ever touches it.
@@ -79,6 +76,11 @@ constexpr uint32_t kProbePauseMs = 200;
 constexpr uint32_t kProbeRoundPauseMs = 5000;
 
 void sampleReads() {
+    // Borrowed, not owned: the card belongs to the diskio glue, which is what
+    // FatFs calls. Taken here rather than at namespace scope so that nothing
+    // depends on which translation unit runs its static initialisers first.
+    SdCard& card = sd_disk_card();
+
     // Only the last failure is kept: they have all looked alike so far, and one
     // line per failed read would bury the count that the run is actually for.
     char failure[80] = "";
@@ -121,6 +123,7 @@ void sampleReads() {
 }
 
 void probe() {
+    SdCard& card = sd_disk_card();   // see sampleReads()
     char line[80];
 
     bool up = false;
