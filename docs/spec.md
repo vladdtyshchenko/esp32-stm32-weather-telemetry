@@ -35,18 +35,31 @@ ST7735S 1.8" TFT (SPI), microSD SPI module.
 - NUCLEO-F401RE, FreeRTOS (CMSIS_V2), CubeMX (.ioc, peripheral config only) +
   CMake + arm-none-eabi-gcc. Continues the established convention: own C++ classes
   on top of HAL, thin orchestrator.
-- Task decomposition (names indicative, priorities decided at implementation):
-  - **radioRx** — event-driven packet reception, validation, publishes the latest
-    sample + link statistics.
-  - **display** — periodic TFT refresh from the latest published state.
-  - **sdLogger** — writes one log row every `LOG_INTERVAL`; owns all FatFS calls
-    so SD latency never blocks reception or rendering.
-- Tasks communicate via queues / a guarded snapshot of "latest state" (exact
-  mechanism decided at the FreeRTOS-skeleton milestone).
-- Three SPI devices (NRF24, TFT, SD). Bus topology (shared bus + CS management vs
-  separate SPI peripherals) is an implementation decision at the respective
-  milestones; the spec only fixes that arbitration must not let SD latency stall
-  radio reception (guaranteed by task decomposition).
+- Task decomposition, as built:
+
+  | Task | Priority | Stack | Trigger | Role |
+  |---|---|---|---|---|
+  | `radioRxTask` | AboveNormal | 2 KB | EXTI semaphore | Drain the radio FIFO, validate, publish the latest sample + link statistics |
+  | `displayTask` | Normal | 2 KB | 1 s | Refresh the TFT from the latest published state |
+  | `heartbeatTask` | Normal | 512 B | 5 s | Liveness beat on UART |
+  | `loggerTask` | Low | 1 KB | queue | Serialize UART debug output off the producing tasks |
+  | `sdLoggerTask` | Low | 2 KB | `LOG_INTERVAL` | Write one log row; owns all FatFS calls so SD latency never blocks reception or rendering |
+
+- Inter-task communication, as built: a **mutex-guarded snapshot** of the latest
+  state (`telemetryStateMutex`), a **queue** for UART log messages (`logQueue`),
+  and a **binary semaphore** posted from the radio's EXTI handler
+  (`radioIrqSem`). One deliberate exception: the SD status the service line
+  renders is a single value with one writer and one reader, published without a
+  mutex. The snapshot needs one because it is several fields that must agree with
+  each other — a fresh packet beside a stale tick would misstate the age — while a
+  lone aligned value has nothing to be inconsistent with.
+- Three SPI devices (NRF24, TFT, SD), resolved as **three separate SPI
+  peripherals** rather than a shared bus with CS arbitration: SPI1 for the radio,
+  SPI2 for the display, SPI3 for the card. The spec's requirement was only that
+  arbitration must never let SD latency stall radio reception, which the task
+  decomposition already guarantees; giving the card its own peripheral buys
+  something further, namely that it can drop to 328 kHz for bring-up and rise to
+  5.25 MHz for transfers without negotiating with anyone.
 - UART (ST-Link VCP) is the debug/observability channel throughout, reusing the
   queue-based logger pattern from `rtos_stabilizer`.
 
@@ -115,8 +128,8 @@ Design notes:
 
 Both sides must match exactly, so these live in
 `firmware/common/telemetry/radio_config.h` — mismatch is impossible by
-construction. Nominal values (tunable during implementation without changing the
-contract):
+construction. Every value below shipped unchanged from its nominal figure —
+tuning them would not have changed the contract, and none needed it:
 
 - Channel: **108** (2.508 GHz, above the Wi-Fi band)
 - Data rate: **1 Mbps** (compatible with non-plus NRF24L01 modules; switching to
@@ -127,9 +140,9 @@ contract):
 
 ### 3.4 Timing constants
 
-Named constants; nominal values tunable at implementation:
+Named constants. All three shipped at their nominal values:
 
-| Constant | Nominal | Meaning |
+| Constant | Value | Meaning |
 |---|---|---|
 | `SENSOR_INTERVAL` | 2 s | node: measure + transmit period |
 | `STALE_THRESHOLD` | 6 s | hub: link considered stale after this silence — the hub's own value, independent of `SENSOR_INTERVAL` in code; chosen to tolerate two missed transmit cycles at the nominal 2 s interval |
@@ -177,7 +190,10 @@ packet (via `version` bump) — the only source of real time in this system.
 2. **Link status** — `OK` / `STALE (Ns)` derived from `STALE_THRESHOLD`; the
    screen never presents stale data as fresh. Color-coded: green OK, red STALE.
 3. **Service line** — received-packet counter, loss % (derived from `seq` gaps),
-   SD status (`SD:OK` / `SD:ERR`).
+   SD status. Three states rather than the two this spec originally fixed: the
+   first `LOG_INTERVAL` after boot is neither `SD:OK` nor `SD:ERR`, because
+   nothing has been attempted yet, so it reads `SD:INIT` in white before earning
+   green or red.
 
 RGB565 colored text (foreground/background) is part of the ST7735 driver scope
 from the start; the UI uses color semantically, not decoratively.
@@ -188,18 +204,36 @@ from the start; the UI uses color semantically, not decoratively.
 |---|---|
 | Node: `radio.write()` returns false (no ACK) | Count it, wait for the next `SENSOR_INTERVAL` cycle. No extra retries (hardware already did 15), no buffering in MVP |
 | Hub: no valid packet for `STALE_THRESHOLD` | UI shows `STALE (Ns)` in red; log rows carry growing `age_s` |
-| Hub: garbage/foreign packet | Rejected by `magic`/`version`/CRC8 validation; counted, not displayed |
+| Hub: garbage/foreign packet | Rejected by `magic`/`version`/CRC8 validation. **The counter is not implemented** — see the note below |
 | Hub: SD absent / mount fails / write error | **Graceful degradation**: radio and display unaffected (independent tasks), service line shows `SD:ERR`, logger retries mount once per `LOG_INTERVAL` — reinserted card recovers automatically |
 
 Telemetry-first philosophy: live data on screen matters more than the archive;
 no SD failure may stall reception or rendering.
 
+**Rejected-packet counting is deferred, deliberately.** The row above asked for
+it and the MVP does not deliver it, so the reason belongs here rather than in a
+reader's discovery. `Nrf24Receiver::receive()` returns the same `false` for an
+empty FIFO, an SPI fault, and a payload that was popped from the hardware FIFO
+but failed `deserialize()` — so there is no point in the code where a rejection
+is distinguishable from nothing having arrived, and nowhere to put the
+increment. Adding the counter therefore means changing that return type, which
+is a driver contract change and a second consequence: a garbage packet mid-queue
+currently ends the `while (radio.receive(packet))` drain early, so the two are
+one fix. That is a code milestone, not the documentation pass this MVP closed
+with — it is recorded as post-MVP in §6.
+
 ## 6. MVP / post-MVP boundary
 
-**MVP:** everything above.
+**MVP:** everything above, with the one exception §5 names — the rejected-packet
+counter, which moved to the list below.
 
 **Post-MVP (documented, does not block MVP):**
 
+- **Widen `Nrf24Receiver::receive()`'s return type**, and with it the
+  rejected-packet counter §5 asks for. The two are one change: today a single
+  `false` covers an empty FIFO, an SPI fault, and a validation failure, which
+  both hides the rejection from any counter and truncates the drain loop when a
+  garbage packet sits mid-queue. The natural first item of any next iteration.
 - Store-and-forward: on failed delivery, buffer readings on a node-side SD module
   instead of dropping them.
 - Power management: ESP32 deep sleep between measurements.
@@ -234,11 +268,12 @@ concept), multi-node support.
 
 ```
 embedded-porfolio/
-├── README.md               — portfolio facade (final milestone)
+├── README.md               — portfolio facade
 ├── docs/
 │   ├── vision.md           — historical context (superseded by this spec)
 │   ├── spec.md             — this document
-│   └── status.md           — current-state cursor, read first every session
+│   ├── status.md           — current-state cursor, read first every session
+│   └── media/              — photos and demo video for the README
 ├── firmware/
 │   ├── common/telemetry/   — shared contract library (pure C++)
 │   ├── esp32-sensor-node/  — PlatformIO project
@@ -253,6 +288,11 @@ One milestone = one new concept, verified in isolation (convention proven in
 `servo_pid` / `rtos_stabilizer`). Each milestone is a feature branch → PR →
 self-review → merge. Order follows contract dependencies; detailed planning
 (pins, steps) happens at the start of each milestone.
+
+**All eleven are complete** — the list below is the record of what was built, not
+a plan. Where an implementation decision differed from what this spec anticipated,
+the spec has been corrected above rather than annotated here; the reasoning behind
+each decision lives in its milestone's PR description.
 
 1. **Repo scaffold + CI skeleton** — empty projects, three green CI jobs
 2. **STM32 toolchain** — CubeMX→CMake, blink, Cortex-Debug proven (new convention de-risked)
