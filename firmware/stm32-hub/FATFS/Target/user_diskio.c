@@ -128,7 +128,10 @@ DRESULT USER_read (
 )
 {
   /* USER CODE BEGIN READ */
-    if (Stat & STA_NOINIT) return RES_NOTRDY;
+    /* Asked of the card, not of Stat: Stat changes only in the two functions
+       above, and the wrapper in Middlewares latches disk_initialize's first
+       success, so after a card is removed it still claims the drive is up. */
+    if (!sd_disk_ready()) return RES_NOTRDY;
     /* One error for everything the card can fail at: RES_WRPRT needs a
        write-protect line this module does not bring out, and the finer reason
        is in sd_disk_card().stage(), where a person can read it. */
@@ -153,7 +156,8 @@ DRESULT USER_write (
 )
 {
   /* USER CODE BEGIN WRITE */
-    if (Stat & STA_NOINIT) return RES_NOTRDY;
+    /* Asked of the card, for the reason USER_read gives. */
+    if (!sd_disk_ready()) return RES_NOTRDY;
     return sd_disk_write(buff, sector, count) ? RES_OK : RES_ERROR;
   /* USER CODE END WRITE */
 }
@@ -174,7 +178,10 @@ DRESULT USER_ioctl (
 )
 {
   /* USER CODE BEGIN IOCTL */
-    if (Stat & STA_NOINIT) return RES_NOTRDY;
+    /* Asked of the card, for the reason USER_read gives: answering "synced"
+       out of a stale Stat would be the loudest of the three lies, since
+       CTRL_SYNC is what f_close reports its success on. */
+    if (!sd_disk_ready()) return RES_NOTRDY;
 
     switch (cmd)
     {
