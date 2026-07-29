@@ -23,10 +23,13 @@ FATFS fs;
 FIL file;
 
 // True while the volume is mounted and the log file is open, i.e. while a row
-// can actually be written. One flag, decided in one place: step 5's service
-// line reads this for SD:OK / SD:ERR (docs/spec.md §4) rather than each
-// consumer re-deriving "is the card working" from evidence of its own.
+// can actually be written.
 bool logging = false;
+
+// What the display shows for the card. Derived from `logging` in one place at
+// the end of every iteration, so the panel cannot contradict the file: the two
+// can only disagree if this is assigned somewhere else as well.
+SdStatus status = SdStatus::kInit;
 
 // docs/spec.md §3.4. Kept here rather than beside kStaleThresholdMs in
 // telemetry_state.h, for exactly the reason that header gives for its own
@@ -379,4 +382,13 @@ void app_sd_logger_task(void) {
     if (logging && !writeRow()) {
         stopLogging();
     }
+
+    // After both branches, so it reports what actually happened this interval
+    // rather than what was about to be attempted. kInit therefore survives only
+    // until the first row is due, which is exactly what it is for.
+    status = logging ? SdStatus::kOk : SdStatus::kError;
+}
+
+SdStatus app_sd_logger_status() {
+    return status;
 }

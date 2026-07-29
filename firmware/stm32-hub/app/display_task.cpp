@@ -6,6 +6,7 @@
 #include "logger_task.h"
 #include "main.h"
 #include "spi.h"
+#include "sd_logger_task.h"
 #include "st7735_display.h"
 #include "telemetry_state.h"
 
@@ -67,6 +68,16 @@ constexpr int16_t kServiceSdY       = 122;
 constexpr int   kServiceChars      = 19;  // "RX:99999+ LOSS:100%"
 constexpr uint8_t kServiceScale     = 1;
 
+// The three SD states, padded to one width in the literals themselves rather
+// than through padToWidth: drawText paints background only in the cells it
+// draws, so "SD:OK" over a previous "SD:INIT" would leave the old tail on the
+// panel. The trailing spaces are load-bearing, and the static_asserts below
+// keep the three in step if one is ever reworded.
+constexpr char kSdInit[]  = "SD:INIT";
+constexpr char kSdOk[]    = "SD:OK  ";
+constexpr char kSdError[] = "SD:ERR ";
+constexpr int  kSdChars   = sizeof(kSdInit) - 1;
+
 // Panel columns one glyph advances, including the renderer's spacing column.
 constexpr int16_t advance(uint8_t scale) {
     return static_cast<int16_t>((st7735::font::kFontWidth + 1) * scale);
@@ -88,6 +99,12 @@ static_assert(kLinkValueX + kLinkChars * advance(kLinkScale) <= St7735Display::k
               "link status field runs off the panel");
 static_assert(kServiceValueX + kServiceChars * advance(kServiceScale) <= St7735Display::kWidth,
               "service counters field runs off the panel");
+static_assert(sizeof(kSdOk) - 1 == kSdChars,
+              "every SD state must be padded to the same field width");
+static_assert(sizeof(kSdError) - 1 == kSdChars,
+              "every SD state must be padded to the same field width");
+static_assert(kServiceValueX + kSdChars * advance(kServiceScale) <= St7735Display::kWidth,
+              "SD status field runs off the panel");
 
 // Pads/truncates already-formatted text to exactly width characters. Shared
 // by drawLinkStatus and formatServiceCounters: drawText paints background
@@ -191,16 +208,37 @@ void formatServiceCounters(char* out, size_t n, const TelemetrySnapshot& snap) {
     padToWidth(out, n, text, kServiceChars);
 }
 
+// Text and colour together, from one switch: they describe a single field, and
+// splitting them across two would mean a state added later could be given a
+// word here and forgotten there. Neither the counters row nor zone 1 is
+// coloured, but zone 2 already earns its green and red the same way (§4), and
+// a red SD:ERR is the one thing on this panel a person needs to notice from
+// across the room. kInit stays white - it is neither good news nor bad.
+struct SdField {
+    const char* text;
+    uint16_t color;
+};
+
+// No default, so a state added to the enum stops the build here rather than
+// rendering as an existing one - the rule the SD driver's own name tables and
+// the switches in sd_logger_task.cpp follow.
+SdField sdField(SdStatus status) {
+    switch (status) {
+        case SdStatus::kInit:  return { kSdInit,  St7735Display::kWhite };
+        case SdStatus::kOk:    return { kSdOk,    St7735Display::kGreen };
+        case SdStatus::kError: return { kSdError, St7735Display::kRed   };
+    }
+    return { kSdInit, St7735Display::kWhite };
+}
+
 void drawServiceLine(const TelemetrySnapshot& snap) {
     char buf[kServiceChars + 1];
     formatServiceCounters(buf, sizeof(buf), snap);
     display.drawText(kServiceValueX, kServiceCountersY, buf, St7735Display::kWhite,
                      St7735Display::kBlack, kServiceScale);
 
-    // Hardcoded placeholder: no SD logic exists before milestone 10. Fixed
-    // string, fixed width every draw, so none of the pad-to-width concerns
-    // above apply here.
-    display.drawText(kServiceValueX, kServiceSdY, "SD:---", St7735Display::kWhite,
+    const SdField sd = sdField(app_sd_logger_status());
+    display.drawText(kServiceValueX, kServiceSdY, sd.text, sd.color,
                      St7735Display::kBlack, kServiceScale);
 }
 
