@@ -56,7 +56,7 @@ ST7735S 1.8" TFT (SPI), microSD SPI module.
 |---|---|
 | NRF24L01 on STM32 | **Own C++ driver, register-level** — the centerpiece of the hub side |
 | ST7735S on STM32 | **Own C++ driver, MVP scope**: init sequence, fill/rect, bitmap-font text with RGB565 foreground/background colors |
-| SD/FAT on STM32 | **FatFS as CubeMX middleware** + own thin `diskio` SPI glue + own logger wrapper class |
+| SD/FAT on STM32 | **FatFS as CubeMX middleware** + own SD card driver over SPI (register-level, like the radio) + own thin `diskio` glue between them + own logger task owning all FatFS calls |
 | NRF24L01 on ESP32 | Ecosystem RF24 library (deliberate asymmetry: node uses the ecosystem, hub is written from registers up) |
 | BMP280 on ESP32 | Ecosystem driver library |
 
@@ -158,8 +158,14 @@ packet (via `version` bump) — the only source of real time in this system.
   the log alone.
 - `age_s` — seconds since the last received packet: a row honestly says whether
   data is fresh or the node is silent, instead of silently repeating stale values.
-- File naming: **one file per hub boot**, `LOG_NNNN.CSV` (incremented by scanning
-  the card) — uptime is monotonic within a file.
+- File naming: **one file per successful mount**, `LOG_NNNN.CSV` (incremented by
+  scanning the card) — normally one file per hub boot, but a failed row closes
+  the file and the next mount takes the next number, so a card swapped or
+  briefly failing mid-run splits that run across files. Either way uptime stays
+  monotonic within a file, which is what the naming is for.
+- A row logged before the first packet ever arrives carries the uptime and empty
+  fields (`127,,,,`) rather than being skipped: a gap in the file would read as
+  "the hub was off", while an empty row says it was running and hearing nothing.
 - Flush policy: `f_sync()` after every row — at this rate it is cheap, and a
   power cut loses at most one row.
 
@@ -258,5 +264,6 @@ self-review → merge. Order follows contract dependencies; detailed planning
 8. **radioRx + display integration** — live telemetry on the TFT
 9. **STALE logic + link statistics** — age, counters, loss %, color-coded
    status (also dedupe repeated `seq` from lost-ACK hardware retries — see §3.2)
-10. **SD logger** — FatFS/diskio, logger task, file-per-boot, graceful degradation
+10. **SD logger** — own SD card driver over SPI, FatFS/diskio, logger task,
+    file-per-boot, graceful degradation
 11. **Polish** — README with photos/demo, final docs pass

@@ -30,6 +30,7 @@
 #include "logger_task.h"
 #include "radio_rx_task.h"
 #include "display_task.h"
+#include "sd_logger_task.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -79,6 +80,13 @@ const osThreadAttr_t displayTask_attributes = {
   .stack_size = 512 * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
+/* Definitions for sdLoggerTask */
+osThreadId_t sdLoggerTaskHandle;
+const osThreadAttr_t sdLoggerTask_attributes = {
+  .name = "sdLoggerTask",
+  .stack_size = 512 * 4,
+  .priority = (osPriority_t) osPriorityLow,
+};
 /* Definitions for logQueue */
 osMessageQueueId_t logQueueHandle;
 const osMessageQueueAttr_t logQueue_attributes = {
@@ -104,6 +112,7 @@ void StartHeartbeatTask(void *argument);
 void StartRadioRxTask(void *argument);
 void StartLoggerTask(void *argument);
 void StartDisplayTask(void *argument);
+void StartSdLoggerTask(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
@@ -167,6 +176,9 @@ void MX_FREERTOS_Init(void) {
 
   /* creation of displayTask */
   displayTaskHandle = osThreadNew(StartDisplayTask, NULL, &displayTask_attributes);
+
+  /* creation of sdLoggerTask */
+  sdLoggerTaskHandle = osThreadNew(StartSdLoggerTask, NULL, &sdLoggerTask_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
@@ -249,6 +261,24 @@ void StartDisplayTask(void *argument)
     app_display_task();
   }
   /* USER CODE END StartDisplayTask */
+}
+
+/* USER CODE BEGIN Header_StartSdLoggerTask */
+/**
+* @brief Function implementing the sdLoggerTask thread.
+* @param argument: Not used
+* @retval None
+*/
+/* USER CODE END Header_StartSdLoggerTask */
+void StartSdLoggerTask(void *argument)
+{
+  /* USER CODE BEGIN StartSdLoggerTask */
+  /* Infinite loop */
+  for(;;)
+  {
+    app_sd_logger_task();
+  }
+  /* USER CODE END StartSdLoggerTask */
 }
 
 /* Private application code --------------------------------------------------*/

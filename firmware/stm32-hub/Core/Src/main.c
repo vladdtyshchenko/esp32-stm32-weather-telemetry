@@ -19,6 +19,7 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "cmsis_os.h"
+#include "fatfs.h"
 #include "spi.h"
 #include "usart.h"
 #include "gpio.h"
@@ -93,6 +94,8 @@ int main(void)
   MX_SPI1_Init();
   MX_USART2_UART_Init();
   MX_SPI2_Init();
+  MX_SPI3_Init();
+  MX_FATFS_Init();
   /* USER CODE BEGIN 2 */
   app_init();
   /* USER CODE END 2 */

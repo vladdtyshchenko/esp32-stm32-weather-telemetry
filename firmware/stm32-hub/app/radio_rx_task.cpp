@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include "cmsis_os2.h"
+#include "fixed_point.h"
 #include "logger_task.h"
 #include "main.h"
 #include "nrf24_receiver.h"
@@ -80,12 +81,12 @@ void processIncomingPackets(void) {
             app_telemetry_publish(packet, lost);
         }
 
-        bool negative = packet.temp_c_x100 < 0;
-        int absTemp = negative ? -packet.temp_c_x100 : packet.temp_c_x100;
+        char temperature[kHundredthsChars];
+        formatHundredths(temperature, sizeof(temperature), packet.temp_c_x100);
 
         char line[80];
-        snprintf(line, sizeof(line), "seq=%u temp_c=%s%d.%02d pressure_pa=%lu\r\n",
-                 packet.seq, negative ? "-" : "", absTemp / 100, absTemp % 100,
+        snprintf(line, sizeof(line), "seq=%u temp_c=%s pressure_pa=%lu\r\n",
+                 packet.seq, temperature,
                  static_cast<unsigned long>(packet.pressure_pa));
         app_log(line);
     }
