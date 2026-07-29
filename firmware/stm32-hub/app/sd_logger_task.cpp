@@ -5,6 +5,7 @@
 
 #include "cmsis_os2.h"
 #include "fatfs.h"
+#include "fixed_point.h"
 #include "logger_task.h"
 #include "sd_card.h"
 #include "sd_disk.h"
@@ -131,8 +132,14 @@ const char* resultName(FRESULT res) {
 void reportFailure(const char* what, FRESULT res) {
     SdCard& card = sd_disk_card();
 
-    char line[112];
-    snprintf(line, sizeof(line), "SD: %s failed - %s (%d), card at %s, byte %02X\r\n",
+    // Sized from the transport, not from the message: app_log copies into
+    // LogMsg::text and silently drops whatever will not fit, and what gets
+    // dropped is the tail - the byte, and the line ending with it, so the next
+    // message runs on. A roomier buffer here would only hide that, which is
+    // why the format is short enough that even the longest FRESULT name beside
+    // the longest stage name lands well inside it.
+    char line[sizeof(LogMsg::text)];
+    snprintf(line, sizeof(line), "SD: %s: %s (%d), %s, byte %02X\r\n",
              what, resultName(res), static_cast<int>(res),
              stageName(card.stage()), card.lastByte());
     app_log(line);
@@ -303,21 +310,11 @@ bool writeRow() {
 
     char row[80];
     if (snapshot.valid) {
-        // temp_c_x100 is hundredths of a degree in an int16_t, and printing it
-        // as a decimal needs the sign carried on its own. Dividing a negative
-        // by 100 truncates toward zero and leaves a negative remainder, so
-        // "%d.%02d" turns -1234 into "-12.-34"; and taking the magnitude first
-        // without keeping the sign turns -50 into "0.50", the minus lost along
-        // with the integer part. %f is no answer either: float support in
-        // newlib's printf has to be linked in deliberately and costs kilobytes
-        // for this one field.
-        const int hundredths = snapshot.packet.temp_c_x100;
-        const char* sign = (hundredths < 0) ? "-" : "";
-        const unsigned magnitude =
-            static_cast<unsigned>(hundredths < 0 ? -hundredths : hundredths);
+        char temperature[kHundredthsChars];
+        formatHundredths(temperature, sizeof(temperature), snapshot.packet.temp_c_x100);
 
-        snprintf(row, sizeof(row), "%lu,%s%u.%02u,%lu,%u,%lu\r\n",
-                 uptimeS, sign, magnitude / 100, magnitude % 100,
+        snprintf(row, sizeof(row), "%lu,%s,%lu,%u,%lu\r\n",
+                 uptimeS, temperature,
                  static_cast<unsigned long>(snapshot.packet.pressure_pa),
                  static_cast<unsigned>(snapshot.packet.seq),
                  static_cast<unsigned long>(snapshot.ageMs(now) / kTicksPerSecond));

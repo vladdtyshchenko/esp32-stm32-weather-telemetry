@@ -86,9 +86,15 @@ DSTATUS USER_initialize (
 )
 {
   /* USER CODE BEGIN INIT */
-    /* f_mount reaches this by itself through find_volume() whenever Stat still
-       says STA_NOINIT, so nothing above has to bring the card up by hand. */
-    Stat = sd_disk_init() ? 0 : STA_NOINIT;
+    /* Reports rather than initialises, and deliberately so. Bringing the card
+       up belongs to the logger, which owns the retry cadence docs/spec.md §5
+       asks for - and this could not be relied on for it in any case: the
+       wrapper in Middlewares calls us only while its own is_initialized flag
+       is clear and sets that flag on the first success, so a bring-up placed
+       here would run a second time every interval until a card came up, and
+       never again once one did. With the work in one place, an absent card
+       also reports FR_NOT_READY rather than FR_DISK_ERR. */
+    Stat = sd_disk_ready() ? 0 : STA_NOINIT;
     return Stat;
   /* USER CODE END INIT */
 }

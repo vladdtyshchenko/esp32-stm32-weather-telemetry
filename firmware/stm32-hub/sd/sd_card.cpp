@@ -131,10 +131,6 @@ bool SdCard::fail(Stage stage, uint8_t byte) {
 }
 
 uint8_t SdCard::exchange(uint8_t out) {
-    // Deliberately not counted as an SPI fault: nothing was asked of the
-    // peripheral, so it refused nothing. Stage::kBudgetSpent names this case,
-    // and a fault count of zero beside it is the useful reading - it says the
-    // card was slow rather than the bus wedged.
     if (budgetBlown_) {
         return kIdleByte;
     }
@@ -148,13 +144,10 @@ uint8_t SdCard::exchange(uint8_t out) {
 
     uint8_t in = kIdleByte;
     // A failed transfer leaves `in` at 0xFF, which every caller already reads
-    // as "the card said nothing" - so SPI errors need no separate path through
-    // the protocol code. They are counted rather than dropped, because "the
-    // peripheral never moved a byte" and "the card stayed silent" are the same
-    // 0xFF to everything above and completely different faults to a human.
-    if (HAL_SPI_TransmitReceive(hspi_, &out, &in, 1, kSpiTimeoutMs) != HAL_OK) {
-        ++spiFaults_;
-    }
+    // as "the card said nothing" - so an SPI error needs no separate path
+    // through the protocol code, and the return value is dropped rather than
+    // branched on.
+    (void)HAL_SPI_TransmitReceive(hspi_, &out, &in, 1, kSpiTimeoutMs);
     return in;
 }
 
@@ -183,11 +176,12 @@ void SdCard::setSlowClock() {
 
 void SdCard::setFastClock() {
     // Measured, not guessed: block reads ran 20/20 at every rate from 328 kHz
-    // to 10.5 MHz on this harness. Two steps below the top of that sweep, not
-    // the top itself - twenty reads on jumper wires are a snapshot of one
-    // arrangement, and moving a wire or adding a device eats a margin that
-    // costs nothing to keep. The logger writes one short row per LOG_INTERVAL,
-    // so nothing above notices the difference.
+    // to 10.5 MHz on this harness. One prescaler step below the top of that
+    // sweep - which is half the clock, since the divisors are powers of two -
+    // rather than the top itself: twenty reads on jumper wires are a snapshot
+    // of one arrangement, and moving a wire or adding a device eats a margin
+    // that costs nothing to keep. The logger writes one short row per
+    // LOG_INTERVAL, so nothing above notices the difference.
     setClock(SPI_BAUDRATEPRESCALER_8);     // 42 MHz / 8 = 5.25 MHz
 }
 
@@ -459,7 +453,6 @@ bool SdCard::init() {
     ready_ = false;
     type_ = Type::kUnknown;
     blockAddressing_ = false;
-    spiFaults_ = 0;
     setSlowClock();
 
     // Whatever the card was doing when this MCU last stopped, it is still

@@ -46,9 +46,7 @@ public:
         // The operation ran out of its wall-clock budget. Its own value
         // because the step it stopped inside proves nothing: past the deadline
         // the bus is not touched at all, so whatever that step was judging was
-        // an idle byte and not the card. spiFaults() tells the two ways to get
-        // here apart - a peripheral timing out on every transfer, or a card
-        // that is merely slower than the budget allows.
+        // an idle byte and not the card.
         kBudgetSpent,
         kReady
     };
@@ -100,11 +98,6 @@ public:
     // all, which is both the loudest diagnostic there is and what a spent
     // budget leaves behind, since nothing is exchanged past the deadline.
     uint8_t lastByte() const { return lastByte_; }
-    // Transfers the SPI peripheral itself refused, counted since the last
-    // init(). A silent card and a bus that never clocked a single byte look
-    // identical from the outside - both leave 0xFF behind - so the two are
-    // separated here rather than left to guesswork.
-    uint32_t spiFaults() const { return spiFaults_; }
 
 private:
     SPI_HandleTypeDef* hspi_;
@@ -114,7 +107,6 @@ private:
     // Nothing has run yet, which is exactly what kNotReady says elsewhere.
     Stage stage_ = Stage::kNotReady;
     uint8_t lastByte_ = 0xFF;
-    uint32_t spiFaults_ = 0;
     uint32_t opStart_ = 0;
     uint32_t opBudgetMs_ = 0;
     bool budgetBlown_ = false;
@@ -210,6 +202,8 @@ private:
     // so they unwind on their own terms instead of each needing a bail-out
     // branch. What those loops conclude on the way out is not believed:
     // fail() and concludeTransfer() give the spent budget priority over it.
+    // A transfer the peripheral itself refuses is left at 0xFF too, and needs
+    // no path of its own for the same reason.
     uint8_t exchange(uint8_t out);
 
     void select();
