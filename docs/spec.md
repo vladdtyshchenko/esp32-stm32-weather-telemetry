@@ -56,7 +56,7 @@ ST7735S 1.8" TFT (SPI), microSD SPI module.
 |---|---|
 | NRF24L01 on STM32 | **Own C++ driver, register-level** — the centerpiece of the hub side |
 | ST7735S on STM32 | **Own C++ driver, MVP scope**: init sequence, fill/rect, bitmap-font text with RGB565 foreground/background colors |
-| SD/FAT on STM32 | **FatFS as CubeMX middleware** + own thin `diskio` SPI glue + own logger wrapper class |
+| SD/FAT on STM32 | **FatFS as CubeMX middleware** + own SD card driver over SPI (register-level, like the radio) + own thin `diskio` glue between them + own logger wrapper class |
 | NRF24L01 on ESP32 | Ecosystem RF24 library (deliberate asymmetry: node uses the ecosystem, hub is written from registers up) |
 | BMP280 on ESP32 | Ecosystem driver library |
 
@@ -258,5 +258,6 @@ self-review → merge. Order follows contract dependencies; detailed planning
 8. **radioRx + display integration** — live telemetry on the TFT
 9. **STALE logic + link statistics** — age, counters, loss %, color-coded
    status (also dedupe repeated `seq` from lost-ACK hardware retries — see §3.2)
-10. **SD logger** — FatFS/diskio, logger task, file-per-boot, graceful degradation
+10. **SD logger** — own SD card driver over SPI, FatFS/diskio, logger task,
+    file-per-boot, graceful degradation
 11. **Polish** — README with photos/demo, final docs pass

@@ -30,6 +30,7 @@
 #include "logger_task.h"
 #include "radio_rx_task.h"
 #include "display_task.h"
+#include "sd_logger_task.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -275,7 +276,7 @@ void StartSdLoggerTask(void *argument)
   /* Infinite loop */
   for(;;)
   {
-    osDelay(1);
+    app_sd_logger_task();
   }
   /* USER CODE END StartSdLoggerTask */
 }
