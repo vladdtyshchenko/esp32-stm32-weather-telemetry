@@ -238,7 +238,8 @@ embedded-porfolio/
 ├── docs/
 │   ├── vision.md           — historical context (superseded by this spec)
 │   ├── spec.md             — this document
-│   └── status.md           — current-state cursor, read first every session
+│   ├── status.md           — current-state cursor, read first every session
+│   └── media/              — photos and demo video for the README (final milestone)
 ├── firmware/
 │   ├── common/telemetry/   — shared contract library (pure C++)
 │   ├── esp32-sensor-node/  — PlatformIO project
