@@ -50,7 +50,13 @@
 
 /* Private variables ---------------------------------------------------------*/
 /* USER CODE BEGIN Variables */
-
+/* Needed by the debugger only: OpenOCD reads this value to size its walk over
+   pxReadyTasksLists, and without it the task list never builds ("FreeRTOS:
+   uxTopUsedPriority is not defined"). FreeRTOS itself never reads the
+   variable, so it survives the link only through the reference in
+   MX_FREERTOS_Init below - __attribute__((used)) binds the compiler, not the
+   linker, and --gc-sections drops any section nothing references. */
+const volatile UBaseType_t uxTopUsedPriority __attribute__((used)) = configMAX_PRIORITIES - 1;
 /* USER CODE END Variables */
 /* Definitions for heartbeatTask */
 osThreadId_t heartbeatTaskHandle;
@@ -120,6 +126,38 @@ void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName);
 
 /* USER CODE BEGIN 4 */
+/* Time source for the run-time stats. DWT->CYCCNT is the tempting choice
+   since it needs no timer, but it counts at 84 MHz and its 32-bit counter
+   wraps every 51 s, after which the percentages break: the per-task counters
+   hold a full first revolution while the divisor has already restarted from
+   zero. TIM5 is 32-bit as well but clocked at 20 kHz, so it wraps once every
+   59 hours. 20 kHz is 20 FreeRTOS ticks, inside the recommended 10-100x - a
+   slower source would round anything under a millisecond down to nothing. */
+void vRunTimeStatsInit(void)
+{
+  __HAL_RCC_TIM5_CLK_ENABLE();
+
+  /* TIM5 hangs off APB1, and when the APB1 divider is anything but 1 the
+     timers run at twice the bus clock. */
+  uint32_t timClk = HAL_RCC_GetPCLK1Freq();
+  if ((RCC->CFGR & RCC_CFGR_PPRE1) != 0U) { timClk *= 2U; }
+
+  TIM5->PSC = (timClk / 20000U) - 1U;
+  TIM5->ARR = 0xFFFFFFFFU;
+  TIM5->EGR = TIM_EGR_UG;               /* latch PSC into the shadow register */
+  TIM5->CR1 = TIM_CR1_CEN;
+
+  /* Without this, every second spent at a breakpoint is charged to whichever
+     task was halted: unlike DWT, an ordinary timer does not stop with the
+     core. */
+  __HAL_DBGMCU_FREEZE_TIM5();
+}
+
+uint32_t ulRunTimeStatsCounter(void)
+{
+  return TIM5->CNT;
+}
+
 void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName)
 {
   (void)xTask;
@@ -134,7 +172,10 @@ void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName)
   */
 void MX_FREERTOS_Init(void) {
   /* USER CODE BEGIN Init */
-
+  /* The reference that keeps uxTopUsedPriority in the image. It has to be a
+     volatile read: any other expression would be discarded by the compiler
+     as pointless long before the linker ever sees the section. */
+  (void)uxTopUsedPriority;
   /* USER CODE END Init */
   /* Create the mutex(es) */
   /* creation of telemetryStateMutex */

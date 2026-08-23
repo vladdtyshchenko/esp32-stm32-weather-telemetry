@@ -16,3 +16,6 @@ Release/
 
 # clangd index cache
 .cache/
+
+# Claude Code local settings
+.claude/

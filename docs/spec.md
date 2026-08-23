@@ -248,6 +248,18 @@ counter, which moved to the list below.
   sufficient and its failure mode (a missing character) is obvious rather than
   corrupting the address window.
 
+- Replace hand-written loops with STL algorithms where they express intent better.
+  Candidates: `std::accumulate` for the CRC8 byte fold in `telemetry_packet.cpp`,
+  `std::copy` / `std::equal` for field and buffer comparison in the host tests,
+  `std::find_if` for node/record lookup on the hub, `std::all_of` for sensor range
+  validation, `std::nth_element` for a median filter over a sample window (note it
+  reorders its input, so it must run on a copy of the samples). None of these
+  allocate: algorithms operate on a caller-owned range, so a `std::array` on the
+  stack stays on the stack. Exceptions to avoid on the MCU are `std::stable_sort`,
+  `std::stable_partition` and `std::inplace_merge` (may allocate a temporary
+  buffer) and `std::function` predicates (allocates — pass a lambda instead). The
+  real cost here is flash: one instantiation per element type.
+
 Explicitly out of scope: history graphs on the TFT (pure rendering, no new
 concept), multi-node support.
 
