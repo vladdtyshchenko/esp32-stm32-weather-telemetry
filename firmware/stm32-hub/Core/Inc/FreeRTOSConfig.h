@@ -166,6 +166,10 @@ standard names. */
 
 /* USER CODE BEGIN Defines */
 /* Section where parameter definitions can be added (for instance, to override default ones in FreeRTOS.h) */
+/* Adds pxEndOfStack to each TCB. Without both stack bounds the debugger can
+   only report currently-free bytes; with them it scans the 0xa5 fill and
+   reports the worst case reached so far. Costs 4 bytes per task. */
+#define configRECORD_STACK_HIGH_ADDRESS          1
 /* USER CODE END Defines */
 
 #endif /* FREERTOS_CONFIG_H */

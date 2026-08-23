@@ -50,7 +50,13 @@
 
 /* Private variables ---------------------------------------------------------*/
 /* USER CODE BEGIN Variables */
-
+/* Needed by the debugger only: OpenOCD reads this value to size its walk over
+   pxReadyTasksLists, and without it the task list never builds ("FreeRTOS:
+   uxTopUsedPriority is not defined"). FreeRTOS itself never reads the
+   variable, so it survives the link only through the reference in
+   MX_FREERTOS_Init below - __attribute__((used)) binds the compiler, not the
+   linker, and --gc-sections drops any section nothing references. */
+const volatile UBaseType_t uxTopUsedPriority __attribute__((used)) = configMAX_PRIORITIES - 1;
 /* USER CODE END Variables */
 /* Definitions for heartbeatTask */
 osThreadId_t heartbeatTaskHandle;
@@ -134,7 +140,10 @@ void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName)
   */
 void MX_FREERTOS_Init(void) {
   /* USER CODE BEGIN Init */
-
+  /* The reference that keeps uxTopUsedPriority in the image. It has to be a
+     volatile read: any other expression would be discarded by the compiler
+     as pointless long before the linker ever sees the section. */
+  (void)uxTopUsedPriority;
   /* USER CODE END Init */
   /* Create the mutex(es) */
   /* creation of telemetryStateMutex */
