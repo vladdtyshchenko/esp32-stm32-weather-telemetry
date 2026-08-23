@@ -246,6 +246,20 @@ cmake --build --preset Debug
 The ELF lands in `build/Debug/`. Flash with STM32CubeProgrammer, `st-flash`, or the
 Cortex-Debug VSCode launch configuration.
 
+**RTOS-aware debugging.** The firmware carries the two pieces OpenOCD needs to enumerate
+FreeRTOS tasks (`uxTopUsedPriority`) and to report worst-case stack use
+(`configRECORD_STACK_HIGH_ADDRESS`), plus run-time stats clocked from TIM5 — so **TIM5 is
+not available for application use**. None of that shows up until the debug configuration
+asks for it, and `.vscode/launch.json` is gitignored because it holds machine-specific
+absolute paths. Add to the Cortex-Debug configuration:
+
+```json
+"rtos": "FreeRTOS"
+```
+
+The task list, per-task states, stack peaks and CPU share then appear in the xRTOS panel
+(`mcu-debug.rtos-views` extension, a separate install from Cortex-Debug).
+
 **Host-side unit tests** — GoogleTest via CMake `FetchContent`, covering the shared
 contract: serialize/deserialize round-trips, CRC8 vectors, and rejection of corrupted,
 truncated and foreign packets:
