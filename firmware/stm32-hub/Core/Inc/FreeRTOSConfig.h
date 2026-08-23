@@ -170,6 +170,17 @@ standard names. */
    only report currently-free bytes; with them it scans the 0xa5 fill and
    reports the worst case reached so far. Costs 4 bytes per task. */
 #define configRECORD_STACK_HIGH_ADDRESS          1
+
+/* Per-task CPU share in the debugger's RTOS view. The time source lives in
+   freertos.c so that this header stays free of CMSIS includes - it is also
+   read by the assembler, which is why the prototypes are guarded below. */
+#define configGENERATE_RUN_TIME_STATS            1
+#if defined(__ICCARM__) || defined(__CC_ARM) || defined(__GNUC__)
+  void vRunTimeStatsInit(void);
+  uint32_t ulRunTimeStatsCounter(void);
+#endif
+#define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS() vRunTimeStatsInit()
+#define portGET_RUN_TIME_COUNTER_VALUE()         ulRunTimeStatsCounter()
 /* USER CODE END Defines */
 
 #endif /* FREERTOS_CONFIG_H */
