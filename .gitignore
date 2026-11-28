@@ -19,3 +19,5 @@ Release/
 
 # Claude Code local settings
 .claude/
+.claude/*.local.md
+.worktrees/
