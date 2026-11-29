@@ -1,6 +1,6 @@
 ---
 status: living
-updated_at: "2026-11-28"
+updated_at: "2026-11-29"
 ---
 
 # Roadmap — TFT improvements
@@ -15,10 +15,10 @@ The hub operator can adjust TFT brightness with the USER button and recover the 
 
 | # | Step | Source | Size | Status |
 |---|---|---|:---:|---|
-| 1 | PWM backlight (`tft-backlight-pwm`) | [Idea brief §7. Recommendation](idea-brief.md#7-recommendation) | S | idea |
+| 1 | [PWM backlight](features/tft-backlight-pwm/spec.md) | [Idea brief §7. Recommendation](idea-brief.md#7-recommendation) | S | spec'd |
 | 2 | Text clipping and wrapping (`tft-text-layout`) | [Idea brief §7. Recommendation](idea-brief.md#7-recommendation) | S | idea |
 
-Size estimates are provisional. PWM spans existing hub input, display and storage code. Text work extends the existing rendering API and needs edge-case verification.
+The PWM backlight is size S and spans existing hub input, display and storage code. The text feature size remains provisional pending edge-case verification.
 
 ## Not yet specified
 
