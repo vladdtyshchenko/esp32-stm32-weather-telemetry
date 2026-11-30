@@ -103,6 +103,146 @@ Every qualified click applies the new duty cycle before publishing a save reques
 
 Snapshot capture remains on the existing ten-second grid even while the logger is busy. The producer records the scheduled time and telemetry fields together. The logger drains rows in FIFO order and gives due rows priority when starting a new operation. Each healthy-card row is appended once in the existing CSV format and synced before the logger releases it. Preserve the existing logger remount and retry cadence on card failure. During an outage, the producer continues on the ten-second grid. If the bounded FIFO fills, drop incoming rows without blocking the producer and report dropped rows through UART.
 
+### Button cycling during operation
+
+```mermaid
+sequenceDiagram
+    actor C as client
+    participant S as service
+    participant X as external-system
+    Note over C,S: Controls are enabled and the TFT shows live telemetry
+    opt Button is held when controls become available
+        C->>S: Release the button
+        S->>S: Arm after a stable release and keep the current preset
+    end
+    loop Sample the button every 5 ms
+        alt Fresh press and release are stable for 20 ms each
+            C->>S: Complete the button click
+            S->>S: Advance the duty cycle once and publish the selected preset for saving
+            S-->>C: Show the new brightness immediately
+        else Button remains held or an edge is unstable
+            S->>S: Keep the current duty cycle
+        end
+    end
+    X->>S: Deliver telemetry
+    S->>S: Refresh the dashboard at the current duty cycle
+    Note over C,S: Starting at 100%, three clicks select 50%, then 20%, then 100%
+```
+
+### Startup restore and fallback
+
+```mermaid
+sequenceDiagram
+    actor C as client
+    participant S as service
+    participant D as data-store
+    C->>S: Start the hub
+    Note over S: Capture monotonic startup time and hold the backlight off
+    S->>S: Start live reception and display preparation
+    S-)D: Read the saved slots through the logger
+    opt Logger completes the read
+        D-->>S: Return slots or report a read failure
+        S->>S: Publish the validated outcome and its timestamp in the shared decision state
+    end
+    alt Valid preset published by the one-second deadline
+        S->>S: Select the newest valid saved preset even if the controller wakes late
+    else Read fails or no valid slot contains a supported preset
+        S->>S: Select 100% on failure or rejection
+    else Deadline expires without an on-time outcome
+        S->>S: Select 100% and ignore any later result
+    end
+    Note over S: Serialize expiry with publication and lock the startup selection
+    S-->>C: Enable backlight, dashboard rendering, and button controls when the display is ready
+```
+
+### Brightness save failure and restart recovery
+
+```mermaid
+sequenceDiagram
+    actor C as client
+    participant S as service
+    participant D as data-store
+    Note over S,D: A prior saved preset exists on an otherwise readable card
+    C->>S: Complete a qualified button click
+    S->>S: Apply the next preset and publish it for saving
+    S-->>C: Show the new brightness immediately
+    Note over S: Keep live reception and rendering independent of card I/O
+    S->>D: Write the selected preset to the inactive slot through the logger
+    Note over S,D: Persist the preset with its generation and integrity check
+    alt Replacement is durable and verification succeeds
+        D-->>S: Confirm the save
+    else Save fails while the hub is running
+        S->>S: Drop the failed request and take a new request only from a subsequent click
+    else Reset or power loss interrupts the save
+        Note over S,D: Recovery depends on what reached durable storage
+    end
+    C->>S: Restart with the same card
+    S->>D: Read and validate both slots under the startup deadline
+    alt A valid replacement reached durable storage before interruption or loss of confirmation
+        S->>S: Select the replacement if published on time
+    else The replacement did not become durable
+        S->>S: Select the prior preset if published on time
+    end
+    Note over S: Apply the startup fallback if no valid preset is available by the deadline
+```
+
+### Telemetry snapshots and pending brightness saves
+
+```mermaid
+sequenceDiagram
+    actor C as client
+    participant S as service
+    participant Q as message-bus
+    participant D as data-store
+    Note over S,D: Telemetry logging is active and the logger owns card I/O
+    par Scheduled snapshot capture
+        loop Every ten seconds on the existing schedule
+            S->>S: Capture the scheduled timestamp and telemetry fields together
+            alt Row queue has room
+                S->>Q: Enqueue the immutable row in FIFO order
+            else Row queue is full during a card outage
+                S->>S: Drop the incoming row and report the loss without blocking capture
+            end
+        end
+    and Brightness changes
+        loop Each qualified click
+            C->>S: Complete a button click
+            S->>S: Apply the next preset immediately
+            S->>Q: Replace the pending brightness request and leave any in-flight save intact
+        end
+    and Card operations
+        loop Select the next operation when the logger is available
+            alt A due row is queued
+                Q-->>S: Provide the oldest row and retain it until sync
+                S->>D: Append the row in the existing CSV layout and sync
+                Note over S,D: Persist each scheduled row once on a healthy card even if the append finishes late
+                alt Row is synced
+                    S->>Q: Release the synced row
+                else Card operation fails
+                    S->>S: Follow the existing remount and retry cadence
+                end
+            else A brightness request is pending
+                Q-->>S: Take the latest pending preset as the in-flight value
+                S->>D: Save the preset through the inactive-slot flow
+                Note over S,D: Persist the preset with its generation and integrity check
+                Note over S,D: On restart, restore the latest durable save under the startup rules
+            end
+        end
+    end
+```
+
+### Runtime coverage
+
+| Story | Criteria | Flow and branches |
+|---|---|---|
+| US-01 | AC-01, AC-02 | Button cycling during operation covers the preset cycle, unstable edges, holds, and telemetry refreshes at the current duty cycle. |
+| US-02 | AC-03 | Startup restore and fallback selects an on-time saved preset before enabling the backlight. |
+| US-03 | AC-04, AC-05 | Startup restore and fallback selects 100% after read failure, invalid or unsupported data, or deadline expiry. Late results cannot change the selection. |
+| US-04 | AC-06 | Brightness save failure and restart recovery keeps live operation independent of card I/O and restores the prior preset if the replacement never became durable. |
+| US-05 | AC-07 | Telemetry snapshots and pending brightness saves covers ten-second capture, one CSV append per healthy-card row, and replacement of pending brightness requests. Restart uses the latest durable save under the startup rules. |
+
+The scheduling flow's `message-bus` participant represents the internal FIFO and latest-value mailbox described in ADR 0002. It is not a separate deployment component.
+
 ## 7. Deployment view
 
 Build the existing STM32 hub target with CubeMX configuration checked in alongside the generated initialization and application code. Flash the NUCLEO-F401RE using the existing ST-LINK workflow. Use the current TFT connection to PA8, the on-board USER button on PC13, and the existing SPI3 microSD connection. The ESP32 node keeps its existing firmware and telemetry packet. The hub can boot with a card that has CSV logs and no brightness file. It uses 100% in that case and creates the settings file when the first save is possible.
