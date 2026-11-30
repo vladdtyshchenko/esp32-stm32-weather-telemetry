@@ -140,3 +140,41 @@ The hub uses the same microSD card for its periodic telemetry archive. Live rece
 - A USER button click changes brightness immediately even if saving fails. On restart, restore the last successfully saved level or use 100% if that level is unavailable.
 - Missing, unreadable, and unsupported saved values share the 100% fallback.
 - The acceptance criteria were confirmed using the idea brief, architecture map, and hub specification.
+
+## Test plan
+
+### AC coverage
+
+| AC | Test name | Level | Expected outcome |
+|---|---|---|---|
+| AC-01 | Only a fresh debounced release advances the cycle | unit | Bouncing edges, a sustained hold, and release of a button already held when controls started leave the preset unchanged. Each fresh qualified click advances it once. |
+| AC-01 | Three physical clicks cycle all presets | e2e | From 100%, brief clicks and a long hold followed by release produce 50%, 20%, and 100% in order. The measured duty cycle remains steady until each release. |
+| AC-02 | Non-button input leaves brightness unchanged | e2e | Live telemetry, dashboard refreshes, and diagnostic input leave the selected duty cycle unchanged while the USER button is idle. |
+| AC-03 | Restart restores each saved preset | e2e | With the same readable card, each of the three persisted presets is restored within the startup read budget. The backlight stays off until selection. |
+| AC-04 | Startup applies the publication deadline | unit | A valid result published just before or exactly at one second wins even if the controller wakes later. A result published just after expiry cannot override the fallback. |
+| AC-04 | Missing, unreadable, and malformed settings fall back | e2e | An absent or unreadable card, a missing or unreadable setting, and a malformed file each select 100% on failure, rejection, or deadline expiry. The backlight stays off until selection, reception can run during the wait, and rendering and button control work once the display starts. |
+| AC-04 | Slow card cannot override the startup fallback | e2e | The startup decision is 100% by one second, and an observably late valid result leaves the selection unchanged. |
+| AC-05 | Unsupported preset fails validation | unit | A record with valid integrity fields and a value outside the three presets is rejected. |
+| AC-05 | Unsupported stored value boots at full brightness | integration | A real card with a valid checksum and no supported record yields 100%. |
+| AC-06 | Failed save leaves the prior durable preset readable | integration | A short write or interrupted replacement before durability leaves the previous valid slot recoverable. A valid replacement already durable at loss of confirmation is restored on an on-time read. |
+| AC-06 | Click and live telemetry continue during save failure | e2e | The duty cycle advances before the card operation finishes. Reception and rendering continue through the failure. The next boot restores the prior preset under the startup rules. |
+| AC-06 | Reset and power loss preserve the durable preset | e2e | Reset or power loss before the replacement becomes durable preserves the prior preset on an otherwise readable card. Interruption after durability restores the replacement, subject to the startup rules. |
+| AC-07 | Latest pending click supersedes earlier queued clicks | unit | A newer selection replaces a waiting request while the in-flight save keeps its value. |
+| AC-07 | Concurrent clicks preserve scheduled rows and restart recovery | e2e | Each click updates PWM before the save. While storage is busy across a snapshot boundary, capture stays on the ten-second grid. The healthy-card CSV retains its layout and contains every scheduled row exactly once after draining. Restart restores the latest durable preset under the startup rules. |
+
+### Test data and cleanup
+
+Use synthetic records for valid presets, unsupported values with valid checksums, damaged checksums, short files, generation wrap, and one intact slot alongside an interrupted replacement. For integration and e2e, seed a disposable image on a real microSD card with those cases and an existing telemetry CSV without a settings file. Use the target board and card for read and write failures, reset, and power cuts. Restore the starting image and power-cycle between cases to clear card and firmware state. Keep observed PWM timing and CSV evidence outside the fixture.
+
+### NFR validation (load)
+
+| Aspect | Rate and duration | Pass threshold |
+|---|---|---|
+| Control accuracy | Make three brief clicks at one per second, then hold for five seconds and release. | Exactly one transition per debounced release and zero while held. |
+| Startup read budget | Run separate boots with one read attempt per boot and hold the valid response until two seconds after startup. Observe each boot through publication of the late result. | Select fallback within one second of startup, keep PWM off until selection, and retain fallback after the late result. |
+| PWM presets | Cycle at one click per second through all three levels and measure for one second at each preset. | Nominal duty cycles of 100%, 50%, and 20%. |
+| Logging continuity | During six consecutive ten-second snapshot intervals, click once per second and overlap a save with a snapshot boundary. Allow queued rows to drain afterward. | Six captures on the existing ten-second grid. The original CSV layout is retained and each capture appears once, with zero missing or duplicate rows. |
+
+### CI placement
+
+Run unit tests on every PR. Run integration, e2e, and numeric checks on a scheduled hardware run or before release.
