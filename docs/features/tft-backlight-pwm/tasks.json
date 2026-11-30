@@ -1,0 +1,200 @@
+{
+  "slug": "tft-backlight-pwm",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Transfer PA8 control to TIM1 PWM",
+      "layer": "infra",
+      "deps": [],
+      "acs": [
+        "AC-01",
+        "AC-02"
+      ],
+      "dod": "A PA8 scope test confirms dark initialization, nominal 20%, 50% and 100% duties, and continuous high at 100%.",
+      "files_hint": [
+        "firmware/stm32-hub/stm32-hub.ioc",
+        "firmware/stm32-hub/Core/Inc",
+        "firmware/stm32-hub/Core/Src/gpio.c",
+        "firmware/stm32-hub/Core/Src/main.c",
+        "firmware/stm32-hub/Core/Src/tim.c",
+        "firmware/stm32-hub/cmake/stm32cubemx/CMakeLists.txt",
+        "firmware/stm32-hub/app/backlight_pwm.cpp",
+        "firmware/stm32-hub/app/backlight_pwm.h",
+        "firmware/stm32-hub/app/display_task.cpp",
+        "firmware/stm32-hub/st7735/st7735_display.cpp",
+        "firmware/stm32-hub/st7735/st7735_display.h",
+        "firmware/stm32-hub/CMakeLists.txt"
+      ],
+      "file": "docs/features/tft-backlight-pwm/tasks/t01-transfer-pa8-control-to-tim1-pwm.md",
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "Encode and validate brightness slots",
+      "layer": "domain",
+      "deps": [],
+      "acs": [
+        "AC-05"
+      ],
+      "dod": "Host codec tests pass for valid presets, malformed and unsupported records, one valid slot, wraparound, and deterministic ties.",
+      "files_hint": [
+        "firmware/stm32-hub/app/brightness_slot.cpp",
+        "firmware/stm32-hub/app/brightness_slot.h",
+        "test/brightness_slot_test.cpp",
+        "test/CMakeLists.txt"
+      ],
+      "file": "docs/features/tft-backlight-pwm/tasks/t02-encode-and-validate-brightness-slots.md",
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Implement restore and alternating-slot writes",
+      "layer": "infra",
+      "deps": [
+        "T2"
+      ],
+      "acs": [
+        "AC-03",
+        "AC-05",
+        "AC-06"
+      ],
+      "dod": "Fault-injected storage tests verify healthy restore, rejection of incomplete allocation, retention after a torn write, and target re-selection after ambiguous confirmation.",
+      "files_hint": [
+        "firmware/stm32-hub/app/brightness_store.cpp",
+        "firmware/stm32-hub/app/brightness_store.h",
+        "firmware/stm32-hub/CMakeLists.txt",
+        "test/brightness_store_test.cpp",
+        "test/CMakeLists.txt"
+      ],
+      "file": "docs/features/tft-backlight-pwm/tasks/t03-implement-restore-and-alternating-slot-writes.md",
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "Decouple scheduled snapshots from card writes",
+      "layer": "app",
+      "deps": [],
+      "acs": [
+        "AC-07"
+      ],
+      "dod": "A fake-clock and delayed-logger test demonstrates ten-second captures, FIFO sync-before-release, and nonblocking overflow with the existing remount cadence.",
+      "files_hint": [
+        "firmware/stm32-hub/Core/Src/freertos.c",
+        "firmware/stm32-hub/app/sd_logger_task.cpp",
+        "firmware/stm32-hub/app/sd_logger_task.h",
+        "firmware/stm32-hub/app/telemetry_snapshot.cpp",
+        "firmware/stm32-hub/app/telemetry_snapshot.h",
+        "firmware/stm32-hub/CMakeLists.txt",
+        "test/telemetry_snapshot_test.cpp",
+        "test/CMakeLists.txt"
+      ],
+      "file": "docs/features/tft-backlight-pwm/tasks/t04-decouple-scheduled-snapshots-from-card-writes.md",
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "Resolve startup brightness before enabling the display",
+      "layer": "wiring",
+      "deps": [
+        "T1",
+        "T3",
+        "T4"
+      ],
+      "acs": [
+        "AC-03",
+        "AC-04",
+        "AC-05"
+      ],
+      "dod": "Startup arbitration tests pass for on-time, exact-deadline, late, failed and invalid results, including an on-time publication followed by a delayed wake.",
+      "files_hint": [
+        "firmware/stm32-hub/Core/Src/main.c",
+        "firmware/stm32-hub/Core/Src/freertos.c",
+        "firmware/stm32-hub/app/app.cpp",
+        "firmware/stm32-hub/app/display_task.cpp",
+        "firmware/stm32-hub/app/display_task.h",
+        "firmware/stm32-hub/st7735/st7735_display.cpp",
+        "firmware/stm32-hub/app/sd_logger_task.cpp",
+        "firmware/stm32-hub/app/startup_brightness.cpp",
+        "firmware/stm32-hub/app/startup_brightness.h",
+        "firmware/stm32-hub/CMakeLists.txt",
+        "test/startup_brightness_test.cpp",
+        "test/CMakeLists.txt"
+      ],
+      "file": "docs/features/tft-backlight-pwm/tasks/t05-resolve-startup-brightness-before-enabling-the-display.md",
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "title": "Qualify USER releases and publish brightness changes",
+      "layer": "app",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-06"
+      ],
+      "dod": "Controller tests pass for bouncing edges, startup hold, sustained press, the full preset cycle, and applying duty before publishing a save request.",
+      "files_hint": [
+        "firmware/stm32-hub/stm32-hub.ioc",
+        "firmware/stm32-hub/Core/Src/gpio.c",
+        "firmware/stm32-hub/Core/Src/freertos.c",
+        "firmware/stm32-hub/app/backlight_controller.cpp",
+        "firmware/stm32-hub/app/backlight_controller.h",
+        "firmware/stm32-hub/app/display_task.cpp",
+        "firmware/stm32-hub/CMakeLists.txt",
+        "test/backlight_controller_test.cpp",
+        "test/CMakeLists.txt"
+      ],
+      "file": "docs/features/tft-backlight-pwm/tasks/t06-qualify-user-releases-and-publish-brightness-changes.md",
+      "status": "todo"
+    },
+    {
+      "id": "T7",
+      "title": "Arbitrate queued rows and pending brightness saves",
+      "layer": "app",
+      "deps": [
+        "T6"
+      ],
+      "acs": [
+        "AC-06",
+        "AC-07"
+      ],
+      "dod": "Logger arbitration tests pass for row priority, pending replacement, immutable in-flight values, failure without retry, and saving a newer click.",
+      "files_hint": [
+        "firmware/stm32-hub/app/sd_logger_task.cpp",
+        "firmware/stm32-hub/app/sd_logger_task.h",
+        "firmware/stm32-hub/app/backlight_controller.cpp",
+        "firmware/stm32-hub/app/backlight_controller.h",
+        "test/sd_logger_arbitration_test.cpp",
+        "test/CMakeLists.txt"
+      ],
+      "file": "docs/features/tft-backlight-pwm/tasks/t07-arbitrate-queued-rows-and-pending-brightness-saves.md",
+      "status": "todo"
+    },
+    {
+      "id": "T8",
+      "title": "Qualify the feature on the NUCLEO and target card",
+      "layer": "tests",
+      "deps": [
+        "T7"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-03",
+        "AC-04",
+        "AC-05",
+        "AC-06",
+        "AC-07"
+      ],
+      "dod": "The board acceptance run records all seven AC results, including PA8 and startup timings, exactly-once healthy-card CSV rows, and target-card reset and power-cut recovery.",
+      "files_hint": [
+        "docs/features/tft-backlight-pwm/board-acceptance.md"
+      ],
+      "file": "docs/features/tft-backlight-pwm/tasks/t08-qualify-the-feature-on-the-nucleo-and-target-card.md",
+      "status": "todo"
+    }
+  ]
+}

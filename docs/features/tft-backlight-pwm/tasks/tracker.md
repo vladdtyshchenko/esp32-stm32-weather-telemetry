@@ -1,0 +1,19 @@
+# Tracker — tft-backlight-pwm
+
+The implementation stage updates Status and Step as tasks progress.
+
+- **Status** `todo` · `in_progress` · `blocked` · `review` · `done`
+- **Step** `SELECT` · `RED` · `GREEN` · `REFACTOR` · `GATE` · `REVIEW` · `COMMIT`. A blocked row records the reason in this column.
+
+| # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
+|---|---|---|---|---|---|---|---|
+| T1 | [Transfer PA8 control to TIM1 PWM](./t01-transfer-pa8-control-to-tim1-pwm.md) | infra | TBD lead | 5h | — | todo | — |
+| T2 | [Encode and validate brightness slots](./t02-encode-and-validate-brightness-slots.md) | domain | TBD lead | 4h | — | todo | — |
+| T3 | [Implement restore and alternating-slot writes](./t03-implement-restore-and-alternating-slot-writes.md) | infra | TBD lead | 7h | T2 | todo | — |
+| T4 | [Decouple scheduled snapshots from card writes](./t04-decouple-scheduled-snapshots-from-card-writes.md) | app | TBD lead | 7h | — | todo | — |
+| T5 | [Resolve startup brightness before enabling the display](./t05-resolve-startup-brightness-before-enabling-the-display.md) | wiring | TBD lead | 7h | T1, T3, T4 | todo | — |
+| T6 | [Qualify USER releases and publish brightness changes](./t06-qualify-user-releases-and-publish-brightness-changes.md) | app | TBD lead | 5h | T5 | todo | — |
+| T7 | [Arbitrate queued rows and pending brightness saves](./t07-arbitrate-queued-rows-and-pending-brightness-saves.md) | app | TBD lead | 5h | T6 | todo | — |
+| T8 | [Qualify the feature on the NUCLEO and target card](./t08-qualify-the-feature-on-the-nucleo-and-target-card.md) | tests | TBD lead | 8h | T7 | todo | — |
+
+**Total** 8 tasks, 48 estimated hours.
