@@ -9,8 +9,8 @@ files_hint: ["firmware/stm32-hub/Core/Src/freertos.c", "firmware/stm32-hub/app/s
 owner: "TBD lead"
 estimate: "7h"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T4 — Decouple scheduled snapshots from card writes

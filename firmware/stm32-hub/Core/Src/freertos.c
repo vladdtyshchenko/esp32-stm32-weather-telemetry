@@ -111,6 +111,20 @@ const osSemaphoreAttr_t radioIrqSem_attributes = {
 
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
+static void StartSnapshotTask(void *argument)
+{
+  (void)argument;
+  for (;;)
+  {
+    app_telemetry_capture_task();
+  }
+}
+
+static const osThreadAttr_t snapshotTaskAttributes = {
+  .name = "snapshotTask",
+  .stack_size = 256 * 4,
+  .priority = osPriorityAboveNormal,
+};
 
 /* USER CODE END FunctionPrototypes */
 
@@ -222,7 +236,10 @@ void MX_FREERTOS_Init(void) {
   sdLoggerTaskHandle = osThreadNew(StartSdLoggerTask, NULL, &sdLoggerTask_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
-  /* add threads, ... */
+  if (osThreadNew(StartSnapshotTask, NULL, &snapshotTaskAttributes) == NULL)
+  {
+    Error_Handler();
+  }
   /* USER CODE END RTOS_THREADS */
 
   /* USER CODE BEGIN RTOS_EVENTS */

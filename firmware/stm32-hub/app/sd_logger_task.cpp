@@ -1,5 +1,6 @@
 #include "sd_logger_task.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 
@@ -9,7 +10,9 @@
 #include "logger_task.h"
 #include "sd_card.h"
 #include "sd_disk.h"
-#include "telemetry_state.h"
+#include "FreeRTOS.h"
+#include "task.h"
+#include "telemetry_snapshot.h"
 
 namespace {
 
@@ -27,16 +30,11 @@ FIL file;
 // can actually be written.
 bool logging = false;
 
-// What the display shows for the card. Derived from `logging` in one place at
-// the end of every iteration, so the panel cannot contradict the file: the two
-// can only disagree if this is assigned somewhere else as well.
-SdStatus status = SdStatus::kInit;
+std::atomic<SdStatus> status{SdStatus::kInit};
+SnapshotQueue rows;
 
-// docs/spec.md §3.4. Kept here rather than beside kStaleThresholdMs in
-// telemetry_state.h, for exactly the reason that header gives for its own
-// choice: that constant has two consumers in different tasks, this one has a
-// single consumer and no business crossing a task boundary.
-constexpr uint32_t kLogIntervalMs = 10000;
+extern "C" osThreadId_t sdLoggerTaskHandle;
+constexpr uint32_t kWorkAvailable = 1u;
 
 // configTICK_RATE_HZ is 1000, so a tick is a millisecond - the same assumption
 // TelemetrySnapshot::ageMs() is written against.
@@ -301,11 +299,9 @@ void stopLogging() {
     logging = false;
 }
 
-bool writeRow() {
-    TelemetrySnapshot snapshot;
-    app_telemetry_snapshot(snapshot);
-
-    const uint32_t now = osKernelGetTickCount();
+bool writeRow(const ScheduledRow& entry) {
+    const auto& snapshot = entry.snapshot;
+    const uint32_t now = entry.tick;
     const unsigned long uptimeS = now / kTicksPerSecond;
 
     char row[80];
@@ -317,7 +313,7 @@ bool writeRow() {
                  uptimeS, temperature,
                  static_cast<unsigned long>(snapshot.packet.pressure_pa),
                  static_cast<unsigned>(snapshot.packet.seq),
-                 static_cast<unsigned long>(snapshot.ageMs(now) / kTicksPerSecond));
+                 static_cast<unsigned long>(entry.ageTicks / kTicksPerSecond));
     } else {
         // Nothing has ever been received, and the row says so by leaving the
         // fields empty rather than by not existing. A gap in the file reads as
@@ -349,43 +345,68 @@ bool writeRow() {
 
 } // namespace
 
+void app_telemetry_capture_task(void) {
+    static LogSchedule schedule;
+    osDelayUntil(schedule.next());
+
+    uint32_t tick = 0;
+    if (!schedule.takeDue(osKernelGetTickCount(), tick)) {
+        return;
+    }
+
+    ScheduledRow row{tick, {}};
+    app_telemetry_snapshot(row.snapshot);
+    const uint32_t captured = osKernelGetTickCount();
+    const uint32_t age = row.snapshot.ageMs(captured);
+    const uint32_t lateness = captured - tick;
+    row.ageTicks = age > lateness ? age - lateness : 0;
+
+    taskENTER_CRITICAL();
+    const bool queued = rows.push(row);
+    taskEXIT_CRITICAL();
+    if (queued) {
+        osThreadFlagsSet(sdLoggerTaskHandle, kWorkAvailable);
+    } else {
+        app_log("SD: telemetry snapshot dropped (queue full)\r\n");
+    }
+}
+
 void app_sd_logger_task(void) {
-    // Anchored rather than delayed: osDelay would add however long a row takes
-    // to every period, and that drift would show in uptime_s itself. The first
-    // deadline is one whole interval out, which also lets the serial monitor
-    // attach before anything is reported.
-    static uint32_t nextRow = osKernelGetTickCount() + kLogIntervalMs;
-
+    static LogSchedule remount;
     const uint32_t now = osKernelGetTickCount();
-    if (static_cast<int32_t>(nextRow - now) <= 0) {
-        // A round that overran its interval resynchronises instead of chasing
-        // the schedule: bunched rows help nobody, and osDelayUntil does not
-        // wait at all for a deadline already past, which would leave this task
-        // spinning through every missed one.
-        nextRow = now + kLogIntervalMs;
-    }
-    osDelayUntil(nextRow);
-    nextRow += kLogIntervalMs;
-
-    // Retried here and nowhere else, which is what docs/spec.md §5 asks for:
-    // the loop's period already is LOG_INTERVAL, so a card that is absent,
-    // swapped or failing gets exactly one attempt per interval without a timer
-    // of its own. Whatever happens below, the radio and the display are other
-    // tasks and never wait on any of it.
     if (!logging) {
+        if (static_cast<int32_t>(now - remount.next()) < 0) {
+            osDelayUntil(remount.next());
+            return;
+        }
+        remount.skipPast(now);
         logging = startLogging();
+        status.store(logging ? SdStatus::kOk : SdStatus::kError);
+        if (!logging) {
+            return;
+        }
     }
 
-    if (logging && !writeRow()) {
+    ScheduledRow row{};
+    taskENTER_CRITICAL();
+    const bool ready = rows.peek(row);
+    taskEXIT_CRITICAL();
+    if (!ready) {
+        osThreadFlagsWait(kWorkAvailable, osFlagsWaitAny, osWaitForever);
+        return;
+    }
+
+    if (writeRow(row)) {
+        taskENTER_CRITICAL();
+        rows.release();
+        taskEXIT_CRITICAL();
+    } else {
         stopLogging();
+        status.store(SdStatus::kError);
+        remount.skipPast(osKernelGetTickCount());
     }
-
-    // After both branches, so it reports what actually happened this interval
-    // rather than what was about to be attempted. kInit therefore survives only
-    // until the first row is due, which is exactly what it is for.
-    status = logging ? SdStatus::kOk : SdStatus::kError;
 }
 
 SdStatus app_sd_logger_status() {
-    return status;
+    return status.load();
 }

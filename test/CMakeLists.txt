@@ -28,9 +28,11 @@ gtest_discover_tests(telemetry_tests)
 add_executable(brightness_slot_tests
     brightness_slot_test.cpp
     brightness_store_test.cpp
+    telemetry_snapshot_test.cpp
+    ../firmware/stm32-hub/app/telemetry_snapshot.cpp
     ../firmware/stm32-hub/app/brightness_store.cpp
     ../firmware/stm32-hub/app/brightness_slot.cpp
 )
 target_include_directories(brightness_slot_tests PRIVATE ../firmware/stm32-hub/app)
-target_link_libraries(brightness_slot_tests PRIVATE gtest_main)
+target_link_libraries(brightness_slot_tests PRIVATE gtest_main telemetry)
 gtest_discover_tests(brightness_slot_tests)
