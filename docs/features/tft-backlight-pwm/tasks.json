@@ -177,7 +177,8 @@
         "test/CMakeLists.txt"
       ],
       "file": "docs/features/tft-backlight-pwm/tasks/t07-arbitrate-queued-rows-and-pending-brightness-saves.md",
-      "status": "todo"
+      "status": "done",
+      "step": "COMMIT"
     },
     {
       "id": "T8",

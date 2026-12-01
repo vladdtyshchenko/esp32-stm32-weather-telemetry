@@ -9,8 +9,8 @@ files_hint: ["firmware/stm32-hub/app/sd_logger_task.cpp", "firmware/stm32-hub/ap
 owner: "TBD lead"
 estimate: "5h"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T7 — Arbitrate queued rows and pending brightness saves

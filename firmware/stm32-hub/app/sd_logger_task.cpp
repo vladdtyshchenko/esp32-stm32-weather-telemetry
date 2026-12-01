@@ -14,7 +14,7 @@
 #include "sd_disk.h"
 #include "FreeRTOS.h"
 #include "task.h"
-#include "telemetry_snapshot.h"
+#include "sd_logger_arbitration.h"
 
 namespace {
 
@@ -28,6 +28,8 @@ namespace {
 FATFS fs;
 FIL file;
 constexpr char kBrightnessPath[] = "/BKLIGHT.BIN";
+static_assert(_MIN_SS == _MAX_SS && _MAX_SS == brightness::Slot{}.size(),
+              "brightness slots must each occupy one logical sector");
 
 class FatFsSlotStorage final : public brightness::SlotStorage {
 public:
@@ -72,8 +74,7 @@ bool mounted = false;
 bool logging = false;
 
 std::atomic<SdStatus> status{SdStatus::kInit};
-SnapshotQueue rows;
-std::optional<uint8_t> pendingBrightness;
+SdLoggerArbitration work;
 
 extern "C" osThreadId_t sdLoggerTaskHandle;
 constexpr uint32_t kWorkAvailable = 1u;
@@ -361,14 +362,40 @@ bool startLogging() {
     return true;
 }
 
-void stopLogging() {
-    // The result is deliberately discarded. This runs only after something has
-    // already failed, and the next interval remounts from scratch anyway - so
-    // there is nothing a close error could change here except to report a
-    // second failure for the same event.
-    f_close(&file);
+void abandonCard() {
+    // Discard FatFs state after an ambiguous operation. f_close would try
+    // to sync again. Unmounting releases the file locks and invalidates the volume.
+    f_mount(nullptr, USERPath, 0);
     logging = false;
     mounted = false;
+    status.store(SdStatus::kError);
+}
+
+void saveBrightness(uint8_t level) {
+    if (!mounted) {
+        app_log("SD: brightness save skipped (card unavailable)\r\n");
+        return;
+    }
+    const FRESULT opened = brightnessStorage.open(FA_READ | FA_WRITE | FA_OPEN_ALWAYS);
+    if (opened != FR_OK) {
+        reportFailure("brightness open", opened);
+        if (opened == FR_DISK_ERR || opened == FR_NOT_READY || opened == FR_INT_ERR) {
+            abandonCard();
+        }
+        return;
+    }
+
+    if (!brightnessStore.save(level)) {
+        app_log("SD: brightness save failed\r\n");
+        abandonCard();
+        return;
+    }
+
+    const FRESULT closed = brightnessStorage.close();
+    if (closed != FR_OK) {
+        reportFailure("brightness close", closed);
+        abandonCard();
+    }
 }
 
 bool writeRow(const ScheduledRow& entry) {
@@ -434,7 +461,7 @@ void app_telemetry_capture_task(void) {
     row.ageTicks = age > lateness ? age - lateness : 0;
 
     taskENTER_CRITICAL();
-    const bool queued = rows.push(row);
+    const bool queued = work.postRow(row);
     taskEXIT_CRITICAL();
     if (queued) {
         osThreadFlagsSet(sdLoggerTaskHandle, kWorkAvailable);
@@ -452,37 +479,41 @@ void app_sd_logger_task(void) {
     }
     static LogSchedule remount;
     const uint32_t now = osKernelGetTickCount();
-    if (!logging) {
-        if (static_cast<int32_t>(now - remount.next()) < 0) {
-            osDelayUntil(remount.next());
-            return;
-        }
+    if (!logging && static_cast<int32_t>(now - remount.next()) >= 0) {
         remount.skipPast(now);
         logging = startLogging();
-        status.store(logging ? SdStatus::kOk : SdStatus::kError);
-        if (!logging) {
-            mounted = false;
-            return;
+        if (logging) {
+            status.store(SdStatus::kOk);
+        } else {
+            abandonCard();
+            remount.skipPast(osKernelGetTickCount());
         }
     }
 
-    ScheduledRow row{};
     taskENTER_CRITICAL();
-    const bool ready = rows.peek(row);
+    const SdLoggerOperation operation = work.begin(logging);
     taskEXIT_CRITICAL();
-    if (!ready) {
-        osThreadFlagsWait(kWorkAvailable, osFlagsWaitAny, osWaitForever);
-        return;
-    }
 
-    if (writeRow(row)) {
-        taskENTER_CRITICAL();
-        rows.release();
-        taskEXIT_CRITICAL();
+    if (const auto* row = std::get_if<ScheduledRow>(&operation)) {
+        if (writeRow(*row)) {
+            taskENTER_CRITICAL();
+            work.confirmRow();
+            taskEXIT_CRITICAL();
+        } else {
+            abandonCard();
+            remount.skipPast(osKernelGetTickCount());
+        }
+    } else if (const auto* level = std::get_if<uint8_t>(&operation)) {
+        saveBrightness(*level);
+        if (!mounted) {
+            remount.skipPast(osKernelGetTickCount());
+        }
     } else {
-        stopLogging();
-        status.store(SdStatus::kError);
-        remount.skipPast(osKernelGetTickCount());
+        const uint32_t current = osKernelGetTickCount();
+        const uint32_t wait = logging ? osWaitForever : remount.next() - current;
+        if (logging || static_cast<int32_t>(wait) > 0) {
+            osThreadFlagsWait(kWorkAvailable, osFlagsWaitAny, wait);
+        }
     }
 }
 
@@ -492,7 +523,7 @@ SdStatus app_sd_logger_status() {
 
 void app_sd_logger_request_brightness(uint8_t level) {
     taskENTER_CRITICAL();
-    pendingBrightness = level;
+    work.postBrightness(level);
     taskEXIT_CRITICAL();
     osThreadFlagsSet(sdLoggerTaskHandle, kWorkAvailable);
 }
