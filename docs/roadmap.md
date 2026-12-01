@@ -65,4 +65,4 @@ The edge records the agreed implementation order for overlapping source files. E
 
 | Step | Shipped | Link |
 |---|---|---|
-| 1 · PWM backlight | 2026-12-01 | [Changelog](features/tft-backlight-pwm/changelog.md) |
+| 1 · PWM backlight | 2026-12-01 | [Changelog](features/tft-backlight-pwm/changelog.md) · [PR #14](https://github.com/vladdtyshchenko/esp32-stm32-weather-telemetry/pull/14) |
