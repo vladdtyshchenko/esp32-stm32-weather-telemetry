@@ -223,6 +223,26 @@
       "file": "docs/features/tft-backlight-pwm/tasks/t9-make-the-startup-deadline-inclusive.md",
       "status": "done",
       "step": "COMMIT"
+    },
+    {
+      "id": "T10",
+      "title": "Recover the readable brightness slot",
+      "layer": "infra",
+      "deps": [
+        "T3"
+      ],
+      "acs": [
+        "AC-06"
+      ],
+      "dod": "Restore recovers either surviving slot while save still requires both slots to be readable.",
+      "files_hint": [
+        "firmware/stm32-hub/app/brightness_store.cpp",
+        "firmware/stm32-hub/app/sd_logger_task.cpp",
+        "test/brightness_store_test.cpp"
+      ],
+      "file": "docs/features/tft-backlight-pwm/tasks/t10-recover-the-readable-brightness-slot.md",
+      "status": "done",
+      "step": "COMMIT"
     }
   ]
 }

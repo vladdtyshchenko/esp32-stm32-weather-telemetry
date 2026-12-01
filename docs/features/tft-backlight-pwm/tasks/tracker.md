@@ -16,5 +16,6 @@ The implementation stage updates Status and Step as tasks progress.
 | T7 | [Arbitrate queued rows and pending brightness saves](./t07-arbitrate-queued-rows-and-pending-brightness-saves.md) | app | TBD lead | 5h | T6 | done | COMMIT |
 | T8 | [Qualify the feature on the NUCLEO and target card](./t08-qualify-the-feature-on-the-nucleo-and-target-card.md) | tests | TBD lead | 8h | T7 | blocked | ST-LINK, target card and scope required |
 | T9 | [Make the startup deadline inclusive](./t9-make-the-startup-deadline-inclusive.md) | wiring | TBD lead | — | T5 | done | COMMIT |
+| T10 | [Recover the readable brightness slot](./t10-recover-the-readable-brightness-slot.md) | infra | TBD lead | — | T3 | done | COMMIT |
 
-**Total** 9 tasks. The original eight were estimated at 48 hours.
+**Total** 10 tasks. The original eight were estimated at 48 hours.

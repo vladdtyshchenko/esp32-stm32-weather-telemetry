@@ -31,9 +31,15 @@ constexpr char kBrightnessPath[] = "/BKLIGHT.BIN";
 static_assert(_MIN_SS == _MAX_SS && _MAX_SS == brightness::Slot{}.size(),
               "brightness slots must each occupy one logical sector");
 
+bool mountCard();
+
 class FatFsSlotStorage final : public brightness::SlotStorage {
 public:
-    FRESULT open(BYTE mode) { return f_open(&file_, kBrightnessPath, mode); }
+    FRESULT open(BYTE mode) {
+        restoreOnly_ = mode == FA_READ;
+        readFailed_ = false;
+        return f_open(&file_, kBrightnessPath, mode);
+    }
     FRESULT close() { return f_close(&file_); }
 
     bool size(std::size_t& bytes) override {
@@ -46,10 +52,20 @@ public:
     }
 
     bool read(unsigned index, brightness::Slot& bytes) override {
+        if (restoreOnly_ && readFailed_) {
+            // The failed read can latch an error in the file and withdraw
+            // the card from service. Reopen before trying the other sector.
+            f_mount(nullptr, USERPath, 0);
+            if (!mountCard() || open(FA_READ) != FR_OK || f_size(&file_) != 2 * bytes.size()) {
+                return false;
+            }
+        }
         UINT count = 0;
-        return f_lseek(&file_, index * bytes.size()) == FR_OK &&
-               f_read(&file_, bytes.data(), bytes.size(), &count) == FR_OK &&
-               count == bytes.size();
+        const bool readOk = f_lseek(&file_, index * bytes.size()) == FR_OK &&
+                            f_read(&file_, bytes.data(), bytes.size(), &count) == FR_OK &&
+                            count == bytes.size();
+        readFailed_ = !readOk;
+        return readOk;
     }
 
     bool write(unsigned index, const brightness::Slot& bytes) override {
@@ -63,6 +79,8 @@ public:
 
 private:
     FIL file_{};
+    bool restoreOnly_ = false;
+    bool readFailed_ = false;
 };
 
 FatFsSlotStorage brightnessStorage;
@@ -319,8 +337,10 @@ std::optional<uint8_t> restoreBrightness() {
     const auto closed = brightnessStorage.close();
     if (closed != FR_OK) {
         reportFailure("brightness close", closed);
+    }
+    if (closed != FR_OK || !sd_disk_ready()) {
+        f_mount(nullptr, USERPath, 0);
         mounted = false;
-        return std::nullopt;
     }
     return level;
 }

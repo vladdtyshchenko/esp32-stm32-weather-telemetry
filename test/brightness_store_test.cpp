@@ -9,7 +9,7 @@ public:
     bool size(std::size_t& bytes) override { bytes = length; return true; }
     bool reset() override { length = 0; return true; }
     bool read(unsigned index, brightness::Slot& bytes) override {
-        if (failRead) {
+        if (unreadable[index]) {
             return false;
         }
         bytes = slots[index];
@@ -30,7 +30,7 @@ public:
     brightness::Slot slots[2]{};
     std::size_t length = 0;
     bool tearWrite = false;
-    bool failRead = false;
+    bool unreadable[2]{};
     bool failSync = false;
 };
 
@@ -67,13 +67,26 @@ TEST(BrightnessStore, RechecksBothSlotsAfterAmbiguousSync) {
     EXPECT_EQ(store.restore(), 20);
 }
 
+TEST(BrightnessStore, RestoresTheReadableSlotWhenItsPeerReturnsAReadError) {
+    for (unsigned badSlot : {0u, 1u}) {
+        FakeStorage media;
+        brightness::Store store(media);
+        media.length = 1024;
+        media.slots[1 - badSlot] = brightness::encode({50, 17});
+        media.unreadable[badSlot] = true;
+        EXPECT_EQ(store.restore(), 50) << "Unreadable slot " << badSlot;
+    }
+}
+
 TEST(BrightnessStore, RefusesToWriteWhenEitherSlotCannotBeRead) {
     FakeStorage media;
     brightness::Store store(media);
     ASSERT_TRUE(store.save(50));
-    media.failRead = true;
-    EXPECT_FALSE(store.save(20));
-    media.failRead = false;
+    for (bool& unreadable : media.unreadable) {
+        unreadable = true;
+        EXPECT_FALSE(store.save(20));
+        unreadable = false;
+    }
     EXPECT_EQ(store.restore(), 50);
 }
 

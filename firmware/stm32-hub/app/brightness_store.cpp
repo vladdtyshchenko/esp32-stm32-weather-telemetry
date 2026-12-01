@@ -25,12 +25,16 @@ bool Store::scan(Record& record, int& index) {
 
 std::optional<uint8_t> Store::restore() {
     std::size_t size = 0;
-    Record record{};
-    int index = -1;
-    if (storage_.size(size) && size == kFileSize && scan(record, index) && index >= 0) {
-        return record.level;
+    if (!storage_.size(size) || size != kFileSize) {
+        return std::nullopt;
     }
-    return std::nullopt;
+    const auto first = storage_.read(0, buffer_) ? decode(buffer_) : std::nullopt;
+    const auto second = storage_.read(1, buffer_) ? decode(buffer_) : std::nullopt;
+    const int index = latest(first, second);
+    if (index < 0) {
+        return std::nullopt;
+    }
+    return index == 0 ? first->level : second->level;
 }
 
 bool Store::save(uint8_t level) {
