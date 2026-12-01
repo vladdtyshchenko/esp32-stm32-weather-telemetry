@@ -9,8 +9,8 @@ files_hint: ["docs/features/tft-backlight-pwm/board-acceptance.md"]
 owner: "TBD lead"
 estimate: "8h"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "blocked"
+step: "ST-LINK, target card and scope required"
 ---
 
 # T8 — Qualify the feature on the NUCLEO and target card
