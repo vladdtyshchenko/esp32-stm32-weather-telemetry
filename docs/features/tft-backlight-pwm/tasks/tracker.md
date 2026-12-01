@@ -7,7 +7,7 @@ The implementation stage updates Status and Step as tasks progress.
 
 | # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
 |---|---|---|---|---|---|---|---|
-| T1 | [Transfer PA8 control to TIM1 PWM](./t01-transfer-pa8-control-to-tim1-pwm.md) | infra | TBD lead | 5h | — | todo | — |
+| T1 | [Transfer PA8 control to TIM1 PWM](./t01-transfer-pa8-control-to-tim1-pwm.md) | infra | TBD lead | 5h | — | review | PA8 scope qualification pending T8 |
 | T2 | [Encode and validate brightness slots](./t02-encode-and-validate-brightness-slots.md) | domain | TBD lead | 4h | — | done | COMMIT |
 | T3 | [Implement restore and alternating-slot writes](./t03-implement-restore-and-alternating-slot-writes.md) | infra | TBD lead | 7h | T2 | in_progress | GATE |
 | T4 | [Decouple scheduled snapshots from card writes](./t04-decouple-scheduled-snapshots-from-card-writes.md) | app | TBD lead | 7h | — | todo | — |

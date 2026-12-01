@@ -2,6 +2,7 @@
 
 #include <cstdio>
 
+#include "backlight_pwm.h"
 #include "cmsis_os2.h"
 #include "logger_task.h"
 #include "main.h"
@@ -17,8 +18,7 @@ constexpr uint32_t kRefreshIntervalMs = 1000;
 St7735Display display(&hspi2,
                       { TFT_CS_GPIO_Port,  TFT_CS_Pin  },
                       { TFT_DC_GPIO_Port,  TFT_DC_Pin  },
-                      { TFT_RST_GPIO_Port, TFT_RST_Pin },
-                      { TFT_BL_GPIO_Port,  TFT_BL_Pin  });
+                      { TFT_RST_GPIO_Port, TFT_RST_Pin });
 
 // Layout lives in one block so each milestone can add its zones without
 // hunting for numbers inside draw calls. Zone 1 (values) sits above y = 86;
@@ -251,6 +251,7 @@ void drawAll(const TelemetrySnapshot& snap) {
 } // namespace
 
 void app_display_init(void) {
+    backlightPwmStart();
     if (!display.init()) {
         app_log_direct("ST7735 init reported SPI errors\r\n");
     }
@@ -259,6 +260,7 @@ void app_display_init(void) {
     // An empty snapshot reads as valid == false, so the placeholders come from
     // the same path the live values will: no separate "nothing yet" branch.
     drawAll(TelemetrySnapshot{});
+    backlightPwmSet(100);
     app_log_direct("ST7735 frame drawn\r\n");
 }
 

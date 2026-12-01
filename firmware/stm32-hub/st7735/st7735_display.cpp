@@ -44,8 +44,8 @@ constexpr InitStep kInitSequence[] = {
 }  // namespace
 
 St7735Display::St7735Display(SPI_HandleTypeDef* hspi,
-                             GpioPin cs, GpioPin dc, GpioPin rst, GpioPin bl)
-    : hspi_(hspi), cs_(cs), dc_(dc), rst_(rst), bl_(bl) {}
+                             GpioPin cs, GpioPin dc, GpioPin rst)
+    : hspi_(hspi), cs_(cs), dc_(dc), rst_(rst) {}
 
 void St7735Display::select() {
     cs_.write(false);
@@ -68,8 +68,6 @@ HAL_StatusTypeDef St7735Display::writeData(const uint8_t* buf, size_t n) {
 
 bool St7735Display::init() {
     bool isWriteSuccess = true;
-
-    setBacklight(false);
 
     // HAL_Delay rather than osDelay throughout: this runs once at start-up, and
     // HAL_Delay adds an extra tick internally to guarantee its minimum, which
@@ -98,7 +96,6 @@ bool St7735Display::init() {
     deselect();
 
     fillScreen(kBlack);
-    setBacklight(true);
     return isWriteSuccess;
 }
 
@@ -193,8 +190,4 @@ void St7735Display::drawText(int16_t x, int16_t y, const char* s,
         }
         deselect();
     }
-}
-
-void St7735Display::setBacklight(bool on) {
-    bl_.write(on);
 }

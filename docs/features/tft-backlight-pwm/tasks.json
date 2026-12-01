@@ -26,7 +26,8 @@
         "firmware/stm32-hub/CMakeLists.txt"
       ],
       "file": "docs/features/tft-backlight-pwm/tasks/t01-transfer-pa8-control-to-tim1-pwm.md",
-      "status": "todo"
+      "status": "review",
+      "step": "PA8 scope qualification pending T8"
     },
     {
       "id": "T2",

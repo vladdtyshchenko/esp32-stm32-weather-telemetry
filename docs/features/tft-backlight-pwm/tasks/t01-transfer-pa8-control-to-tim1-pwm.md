@@ -9,8 +9,8 @@ files_hint: ["firmware/stm32-hub/stm32-hub.ioc", "firmware/stm32-hub/Core/Inc", 
 owner: "TBD lead"
 estimate: "5h"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "review"
+step: "PA8 scope qualification pending T8"
 ---
 
 # T1 — Transfer PA8 control to TIM1 PWM

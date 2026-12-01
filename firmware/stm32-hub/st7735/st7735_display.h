@@ -52,11 +52,10 @@ public:
     // All four control lines are plain software-driven outputs. The SPI handle
     // is expected to be Transmit Only Master — the panel is never read back.
     St7735Display(SPI_HandleTypeDef* hspi,
-                  GpioPin cs, GpioPin dc, GpioPin rst, GpioPin bl);
+                  GpioPin cs, GpioPin dc, GpioPin rst);
 
     // Hardware reset, then the ST7735S power-on sequence (SWRESET, SLPOUT,
-    // MADCTL, COLMOD=RGB565, NORON, DISPON). Clears the screen and only then
-    // turns the backlight on, so random GRAM content is never visible.
+    // MADCTL, COLMOD=RGB565, NORON, DISPON). Clears the screen before the caller enables the backlight.
     // Returns false only on SPI transmit errors: the bus is write-only here,
     // so unlike Nrf24Receiver::init() this cannot verify the chip is present.
     // Best-effort — a failed step does not abort the rest of the sequence, so
@@ -89,11 +88,6 @@ public:
     void drawText(int16_t x, int16_t y, const char* s,
                   uint16_t fg, uint16_t bg, uint8_t scale = 1);
 
-    // Backlight on/off. Drives Q1 on the module (active high). Independent of
-    // the panel, so it works even if the init sequence failed — which makes it
-    // the first thing to check when the screen stays dark.
-    void setBacklight(bool on);
-
 private:
     // Where the visible panel starts inside the controller's 132x162 frame
     // memory. Zero when the module strapped GM[1:0] = 11 (128x160 mode);
@@ -107,7 +101,6 @@ private:
     GpioPin cs_;
     GpioPin dc_;
     GpioPin rst_;
-    GpioPin bl_;
 
     // Sends one command byte with DC low.
     HAL_StatusTypeDef writeCommand(uint8_t cmd);
