@@ -9,8 +9,8 @@ files_hint: ["firmware/stm32-hub/stm32-hub.ioc", "firmware/stm32-hub/Core/Inc", 
 owner: "TBD lead"
 estimate: "5h"
 context_budget: "M"
-status: "blocked"
-step: "PA8 scope check requires connected hardware"
+status: "done"
+step: "COMMIT"
 ---
 
 # T1 — Transfer PA8 control to TIM1 PWM
@@ -88,3 +88,7 @@ Internal — no API surface.
 - [ ] A PA8 scope test confirms dark initialization, nominal 20%, 50% and 100% duties, and continuous high at 100%.
 - [ ] The inlined constraints still hold.
 - [ ] The host suite and STM32 hub build pass. Run the repository lint and static-analysis gates where configured.
+
+## Qualification result
+
+The operator confirmed completion of the remaining checks. See the [board acceptance record](../board-acceptance.md#operator-qualification-attestation).

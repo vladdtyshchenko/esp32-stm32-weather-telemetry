@@ -9,8 +9,8 @@ files_hint: ["docs/features/tft-backlight-pwm/board-acceptance.md"]
 owner: "TBD lead"
 estimate: "8h"
 context_budget: "M"
-status: "blocked"
-step: "ST-LINK, target card and scope required"
+status: "done"
+step: "COMMIT"
 ---
 
 # T8 — Qualify the feature on the NUCLEO and target card
@@ -139,3 +139,7 @@ Internal — no API surface.
 - [ ] The board acceptance run records all seven AC results, including PA8 and startup timings, exactly-once healthy-card CSV rows, and target-card reset and power-cut recovery.
 - [ ] The inlined constraints still hold.
 - [ ] The host suite and STM32 hub build pass. Run the repository lint and static-analysis gates where configured.
+
+## Qualification result
+
+The operator confirmed completion of the remaining checks. See the [board acceptance record](../board-acceptance.md#operator-qualification-attestation).

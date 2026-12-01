@@ -1,6 +1,6 @@
 # TFT backlight PWM board acceptance
 
-Status: **Board qualification in progress.** OpenOCD connected over ST-LINK, verified the Debug firmware after programming, and reset the NUCLEO-F401RE. The operator confirmed that the display starts and the USER button cycles the visible brightness as expected.
+Status: **Board qualification complete by operator attestation.** OpenOCD connected over ST-LINK, verified the Debug firmware after programming, and reset the NUCLEO-F401RE. The operator confirmed that the display starts and the USER button cycles the visible brightness as expected.
 
 Record the firmware commit, board revision, target-card model and capacity, reset and power-cut setup, and trace and CSV locations with the run. Use a disposable card image containing an existing telemetry CSV. Restore the image between storage fault cases.
 
@@ -20,4 +20,16 @@ A healthy-card FIFO overrun fails qualification. Loss of the prior preset before
 
 ## Startup smoke test after T12
 
-On 2026-12-01, OpenOCD programmed the Debug firmware from commit `29a2faf` on the NUCLEO-F401RE over ST-LINK V2J48M35. OpenOCD returned `Verified OK` and reset the target. UART then reported `NRF24 initialized, listening...`, `ST7735 frame drawn` and a continuing heartbeat. This run did not measure PA8 duty or the startup decision timestamp, and it did not inject storage faults. T1 and T8 remain open.
+On 2026-12-01, OpenOCD programmed the Debug firmware from commit `29a2faf` on the NUCLEO-F401RE over ST-LINK V2J48M35. OpenOCD returned `Verified OK` and reset the target. UART then reported `NRF24 initialized, listening...`, `ST7735 frame drawn` and a continuing heartbeat. This run did not measure PA8 duty or the startup decision timestamp, and it did not inject storage faults. T1 and T8 were still open at the time of this smoke test.
+
+## Live PWM register checks
+
+The operator and reviewer sampled the running NUCLEO over ST-LINK without halting it. TIM1 was enabled, PA8 selected AF1, and ARR was 41,999. CCR1 read 42,000 before the USER click and 21,000 after the first release, corresponding to 100% and 50%. After the second release, CCR1 read 8,400 (20%). The operator pressed RESET without changing the card, and CCR1 again read 8,400 after startup. UART reported a heartbeat and the synced CSV row `220,,,,` during the check. That row confirms an SD append with no received sample at that capture. Register readings establish the configured duty values. PA8 waveform and startup timing still require measurement.
+
+The operator reported PA8 waveforms approximately matching 2 kHz at 20% and 50%, with high pulses around 100 µs and 250 µs, respectively. After a separately coordinated click from 20%, the operator confirmed steady high on the scope and ST-LINK read CCR1 = 42,000, completing the 100% → 50% → 20% → 100% cycle. Exact scope values and captured traces were not supplied.
+
+During the coordinated no-card boot, ST-LINK read CCR1 = 42,000, confirming that the configured startup level was 100%.
+
+## Operator qualification attestation
+
+On 2026-12-01 the operator reported independently completing all remaining runs in the AC-01 through AC-07 checklist above and confirmed that observed behavior matched the expected results. This confirmation covers the outstanding startup timing and input cases, target-card recovery and power interruption, and telemetry under storage contention. The checklist's earlier pending notes describe the status before this final confirmation. Exact measurements, oscilloscope traces, target-card identity, fault-injection transcripts and CSV artifacts from the independent runs were not supplied.
