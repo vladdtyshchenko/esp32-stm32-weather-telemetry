@@ -18,5 +18,6 @@ The implementation stage updates Status and Step as tasks progress.
 | T9 | [Make the startup deadline inclusive](./t9-make-the-startup-deadline-inclusive.md) | wiring | TBD lead | — | T5 | done | COMMIT |
 | T10 | [Recover the readable brightness slot](./t10-recover-the-readable-brightness-slot.md) | infra | TBD lead | — | T3 | done | COMMIT |
 | T11 | [Keep telemetry logging after a settings-only failure](./t11-keep-telemetry-logging-after-a-settings-only-failure.md) | app | TBD lead | — | T7, T10 | done | COMMIT |
+| T12 | [Resolve brightness on the deadline tick](./t12-resolve-brightness-on-the-deadline-tick.md) | wiring | TBD lead | — | T9 | done | COMMIT |
 
-**Total** 11 tasks. The original eight were estimated at 48 hours.
+**Total** 12 tasks. The original eight were estimated at 48 hours.

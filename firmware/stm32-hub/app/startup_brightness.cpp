@@ -14,8 +14,7 @@ std::optional<uint8_t> StartupBrightness::resolve(uint32_t now) {
     if (!selected_) {
         if (published_) {
             selected_ = published_;
-        } else if (now - start_ > kBudgetMs) {
-            // A publication can arrive at any point in the deadline tick.
+        } else if (remaining(now) == 0) {
             selected_ = 100;
         }
     }

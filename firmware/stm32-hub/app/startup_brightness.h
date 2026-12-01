@@ -7,7 +7,7 @@ extern "C" {
 #endif
 
 void app_startup_brightness_begin(uint32_t start);
-void app_startup_brightness_resolve(void);
+void app_startup_brightness_tick(uint32_t now);
 
 #ifdef __cplusplus
 }
@@ -23,6 +23,7 @@ public:
     explicit StartupBrightness(uint32_t start = 0) : start_(start) {}
     void publish(std::optional<uint8_t> level, uint32_t now);
     std::optional<uint8_t> resolve(uint32_t now);
+    std::optional<uint8_t> selected() const { return selected_; }
     uint32_t remaining(uint32_t now) const;
 
 private:

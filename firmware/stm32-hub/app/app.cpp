@@ -1,5 +1,7 @@
 #include "app.h"
 
+#include <atomic>
+
 #include "logger_task.h"
 #include "main.h"
 #include "radio_rx_task.h"
@@ -16,36 +18,58 @@ namespace {
 
 constexpr uint32_t kBrightnessSelected = 1u;
 brightness::StartupBrightness startup;
+static_assert(std::atomic<bool>::is_always_lock_free);
+std::atomic<bool> startupPending{false};
+bool displayWaiting = false;
+
+// Called from TIM2 or with TIM2 masked by the task critical section.
+bool selectStartupBrightness(uint32_t now) {
+    if (!startup.resolve(now)) {
+        return false;
+    }
+    startupPending.store(false, std::memory_order_relaxed);
+    return displayWaiting;
+}
 
 }  // namespace
 
 void app_startup_brightness_begin(uint32_t start) {
     startup = brightness::StartupBrightness(start);
+    startupPending.store(true, std::memory_order_release);
 }
 
 void app_startup_brightness_publish(std::optional<uint8_t> level) {
     taskENTER_CRITICAL();
-    startup.publish(level, HAL_GetTick());
+    const uint32_t now = HAL_GetTick();
+    startup.publish(level, now);
+    const bool notify = startupPending.load(std::memory_order_relaxed) &&
+                        selectStartupBrightness(now);
     taskEXIT_CRITICAL();
+    if (notify) {
+        osThreadFlagsSet(displayTaskHandle, kBrightnessSelected);
+    }
 }
 
-void app_startup_brightness_resolve() {
-    for (;;) {
-        taskENTER_CRITICAL();
-        const auto selected = startup.resolve(HAL_GetTick());
-        taskEXIT_CRITICAL();
-        if (selected) {
-            osThreadFlagsSet(displayTaskHandle, kBrightnessSelected);
-            return;
-        }
-        osDelay(1);
+void app_startup_brightness_tick(uint32_t now) {
+    // Decide on the deadline interrupt before any task can publish later
+    // in the same millisecond. The ISR can also run before the scheduler.
+    if (startupPending.load(std::memory_order_acquire) && selectStartupBrightness(now)) {
+        osThreadFlagsSet(displayTaskHandle, kBrightnessSelected);
     }
 }
 
 uint8_t app_startup_brightness_wait() {
+    taskENTER_CRITICAL();
+    const auto selected = startup.selected();
+    displayWaiting = !selected;
+    taskEXIT_CRITICAL();
+    if (selected) {
+        return *selected;
+    }
+
     osThreadFlagsWait(kBrightnessSelected, osFlagsWaitAny, osWaitForever);
     taskENTER_CRITICAL();
-    const uint8_t level = *startup.resolve(HAL_GetTick());
+    const uint8_t level = *startup.selected();
     taskEXIT_CRITICAL();
     return level;
 }
