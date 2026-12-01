@@ -10,6 +10,13 @@ TEST(StartupBrightness, AcceptsOnTimePublicationEvenWhenControllerWakesLate) {
     }
 }
 
+TEST(StartupBrightness, AcceptsDeadlinePublicationAfterResolverRanInTheSameTick) {
+    brightness::StartupBrightness startup(50);
+    EXPECT_FALSE(startup.resolve(1050));
+    startup.publish(20, 1050);
+    EXPECT_EQ(startup.resolve(1050), 20);
+}
+
 TEST(StartupBrightness, RejectsLatePublicationAndLocksFallback) {
     brightness::StartupBrightness startup(50);
     EXPECT_FALSE(startup.resolve(1049));
@@ -32,7 +39,8 @@ TEST(StartupBrightness, ResolvesImmediatelyOnFailureOrInvalidLevel) {
 TEST(StartupBrightness, ExpiresAtDeadlineAcrossClockWrap) {
     brightness::StartupBrightness startup(UINT32_MAX - 499u);
     EXPECT_FALSE(startup.resolve(499));
-    EXPECT_EQ(startup.resolve(500), 100);
-    startup.publish(20, 500);
-    EXPECT_EQ(startup.resolve(500), 100);
+    EXPECT_FALSE(startup.resolve(500));
+    EXPECT_EQ(startup.resolve(501), 100);
+    startup.publish(20, 501);
+    EXPECT_EQ(startup.resolve(501), 100);
 }

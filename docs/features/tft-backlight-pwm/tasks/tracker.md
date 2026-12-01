@@ -15,5 +15,6 @@ The implementation stage updates Status and Step as tasks progress.
 | T6 | [Qualify USER releases and publish brightness changes](./t06-qualify-user-releases-and-publish-brightness-changes.md) | app | TBD lead | 5h | T5 | done | COMMIT |
 | T7 | [Arbitrate queued rows and pending brightness saves](./t07-arbitrate-queued-rows-and-pending-brightness-saves.md) | app | TBD lead | 5h | T6 | done | COMMIT |
 | T8 | [Qualify the feature on the NUCLEO and target card](./t08-qualify-the-feature-on-the-nucleo-and-target-card.md) | tests | TBD lead | 8h | T7 | blocked | ST-LINK, target card and scope required |
+| T9 | [Make the startup deadline inclusive](./t9-make-the-startup-deadline-inclusive.md) | wiring | TBD lead | — | T5 | done | COMMIT |
 
-**Total** 8 tasks, 48 estimated hours.
+**Total** 9 tasks. The original eight were estimated at 48 hours.

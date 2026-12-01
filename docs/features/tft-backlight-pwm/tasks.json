@@ -203,6 +203,26 @@
       "file": "docs/features/tft-backlight-pwm/tasks/t08-qualify-the-feature-on-the-nucleo-and-target-card.md",
       "status": "blocked",
       "step": "ST-LINK, target card and scope required"
+    },
+    {
+      "id": "T9",
+      "title": "Make the startup deadline inclusive",
+      "layer": "wiring",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-03",
+        "AC-04"
+      ],
+      "dod": "Both event orders at tick 1000 preserve the on-time preset. Later publications cannot replace fallback.",
+      "files_hint": [
+        "firmware/stm32-hub/app/startup_brightness.cpp",
+        "test/startup_brightness_test.cpp"
+      ],
+      "file": "docs/features/tft-backlight-pwm/tasks/t9-make-the-startup-deadline-inclusive.md",
+      "status": "done",
+      "step": "COMMIT"
     }
   ]
 }
