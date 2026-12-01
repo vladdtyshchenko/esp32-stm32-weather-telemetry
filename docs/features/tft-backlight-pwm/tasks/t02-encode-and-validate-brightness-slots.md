@@ -9,8 +9,8 @@ files_hint: ["firmware/stm32-hub/app/brightness_slot.cpp", "firmware/stm32-hub/a
 owner: "TBD lead"
 estimate: "4h"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T2 — Encode and validate brightness slots
