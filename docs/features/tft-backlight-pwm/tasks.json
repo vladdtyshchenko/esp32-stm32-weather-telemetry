@@ -68,7 +68,8 @@
         "test/CMakeLists.txt"
       ],
       "file": "docs/features/tft-backlight-pwm/tasks/t03-implement-restore-and-alternating-slot-writes.md",
-      "status": "todo"
+      "status": "in_progress",
+      "step": "GATE"
     },
     {
       "id": "T4",
