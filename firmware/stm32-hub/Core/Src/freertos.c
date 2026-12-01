@@ -314,6 +314,11 @@ void StartHeartbeatTask(void *argument)
 void StartRadioRxTask(void *argument)
 {
   /* USER CODE BEGIN StartRadioRxTask */
+  if (!app_radio_rx_init())
+  {
+    osThreadExit();
+    return;
+  }
   app_radio_rx_enable_irq();
   /* Infinite loop */
   for(;;)

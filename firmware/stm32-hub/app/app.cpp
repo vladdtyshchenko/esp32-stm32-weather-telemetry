@@ -58,7 +58,6 @@ void app_init(void) {
     // here explicitly and re-applied in StartRadioRxTask().
     app_radio_rx_disable_irq();
     backlightPwmStart();
-    app_radio_rx_init();
 }
 
 extern "C" void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {

@@ -1,14 +1,14 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-// Configures/verifies the NRF24 radio. Called once from app_init(),
-// before osKernelStart() - halts on failure (no scheduler yet to recover).
-void app_radio_rx_init(void);
+// Configures and verifies the radio before its task enables the IRQ.
+bool app_radio_rx_init(void);
 
 // Task body for radioRxTask (called from freertos.c's StartRadioRxTask).
 void app_radio_rx_task(void);
