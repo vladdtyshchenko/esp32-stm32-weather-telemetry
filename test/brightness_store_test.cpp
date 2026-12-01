@@ -4,6 +4,9 @@
 
 namespace {
 
+using brightness::SaveResult;
+using brightness::WriteResult;
+
 class FakeStorage : public brightness::SlotStorage {
 public:
     bool size(std::size_t& bytes) override { bytes = length; return true; }
@@ -15,21 +18,26 @@ public:
         bytes = slots[index];
         return true;
     }
-    bool write(unsigned index, const brightness::Slot& bytes) override {
+    WriteResult write(unsigned index, const brightness::Slot& bytes) override {
+        if (noSpace) {
+            return WriteResult::kShort;
+        }
         if (tearWrite) {
             slots[index] = {};
             slots[index][0] = bytes[0];
-            return false;
+            return WriteResult::kError;
         }
-        slots[index] = bytes;
+        slots[index] = corruptWrite ? brightness::Slot{} : bytes;
         length = (index + 1) * bytes.size() > length ? (index + 1) * bytes.size() : length;
-        return true;
+        return WriteResult::kWritten;
     }
     bool sync() override { return !failSync; }
 
     brightness::Slot slots[2]{};
     std::size_t length = 0;
     bool tearWrite = false;
+    bool noSpace = false;
+    bool corruptWrite = false;
     bool unreadable[2]{};
     bool failSync = false;
 };
@@ -40,7 +48,7 @@ TEST(BrightnessStore, RejectsIncompleteAllocationAndReinitializesOnSave) {
     media.length = 512;
     media.slots[0] = brightness::encode({50, 17});
     EXPECT_FALSE(store.restore());
-    ASSERT_TRUE(store.save(20));
+    ASSERT_EQ(store.save(20), SaveResult::kSaved);
     EXPECT_EQ(store.restore(), 20);
     EXPECT_EQ(brightness::decode(media.slots[0])->generation, 0u);
     EXPECT_FALSE(brightness::decode(media.slots[1]));
@@ -49,21 +57,21 @@ TEST(BrightnessStore, RejectsIncompleteAllocationAndReinitializesOnSave) {
 TEST(BrightnessStore, PreservesPriorRecordOnTornWrite) {
     FakeStorage media;
     brightness::Store store(media);
-    ASSERT_TRUE(store.save(50));
+    ASSERT_EQ(store.save(50), SaveResult::kSaved);
     media.tearWrite = true;
-    EXPECT_FALSE(store.save(20));
+    EXPECT_EQ(store.save(20), SaveResult::kStorageFailure);
     EXPECT_EQ(store.restore(), 50);
 }
 
 TEST(BrightnessStore, RechecksBothSlotsAfterAmbiguousSync) {
     FakeStorage media;
     brightness::Store store(media);
-    ASSERT_TRUE(store.save(50));
+    ASSERT_EQ(store.save(50), SaveResult::kSaved);
     media.failSync = true;
-    EXPECT_FALSE(store.save(20));
+    EXPECT_EQ(store.save(20), SaveResult::kStorageFailure);
     media.failSync = false;
     media.tearWrite = true;
-    EXPECT_FALSE(store.save(100));
+    EXPECT_EQ(store.save(100), SaveResult::kStorageFailure);
     EXPECT_EQ(store.restore(), 20);
 }
 
@@ -78,13 +86,29 @@ TEST(BrightnessStore, RestoresTheReadableSlotWhenItsPeerReturnsAReadError) {
     }
 }
 
+TEST(BrightnessStore, ReportsShortAllocationWriteWithoutAVolumeError) {
+    FakeStorage media;
+    brightness::Store store(media);
+    media.noSpace = true;
+    EXPECT_EQ(store.save(50), SaveResult::kSettingsFailure);
+}
+
+TEST(BrightnessStore, ReportsCleanReadbackMismatchWithoutAVolumeError) {
+    FakeStorage media;
+    brightness::Store store(media);
+    ASSERT_EQ(store.save(50), SaveResult::kSaved);
+    media.corruptWrite = true;
+    EXPECT_EQ(store.save(20), SaveResult::kSettingsFailure);
+    EXPECT_EQ(store.restore(), 50);
+}
+
 TEST(BrightnessStore, RefusesToWriteWhenEitherSlotCannotBeRead) {
     FakeStorage media;
     brightness::Store store(media);
-    ASSERT_TRUE(store.save(50));
+    ASSERT_EQ(store.save(50), SaveResult::kSaved);
     for (bool& unreadable : media.unreadable) {
         unreadable = true;
-        EXPECT_FALSE(store.save(20));
+        EXPECT_EQ(store.save(20), SaveResult::kStorageFailure);
         unreadable = false;
     }
     EXPECT_EQ(store.restore(), 50);

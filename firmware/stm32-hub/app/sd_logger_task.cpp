@@ -68,11 +68,14 @@ public:
         return readOk;
     }
 
-    bool write(unsigned index, const brightness::Slot& bytes) override {
+    brightness::WriteResult write(unsigned index, const brightness::Slot& bytes) override {
         UINT count = 0;
-        return f_lseek(&file_, index * bytes.size()) == FR_OK &&
-               f_write(&file_, bytes.data(), bytes.size(), &count) == FR_OK &&
-               count == bytes.size();
+        if (f_lseek(&file_, index * bytes.size()) != FR_OK ||
+            f_write(&file_, bytes.data(), bytes.size(), &count) != FR_OK) {
+            return brightness::WriteResult::kError;
+        }
+        return count == bytes.size() ? brightness::WriteResult::kWritten
+                                     : brightness::WriteResult::kShort;
     }
 
     bool sync() override { return f_sync(&file_) == FR_OK; }
@@ -405,12 +408,16 @@ void saveBrightness(uint8_t level) {
         return;
     }
 
-    if (!brightnessStore.save(level)) {
+    const auto saved = brightnessStore.save(level);
+    if (saved != brightness::SaveResult::kSaved) {
         app_log("SD: brightness save failed\r\n");
+    }
+    if (saved == brightness::SaveResult::kStorageFailure) {
         abandonCard();
         return;
     }
 
+    // Short writes and verification mismatches can leave the volume usable.
     const FRESULT closed = brightnessStorage.close();
     if (closed != FR_OK) {
         reportFailure("brightness close", closed);

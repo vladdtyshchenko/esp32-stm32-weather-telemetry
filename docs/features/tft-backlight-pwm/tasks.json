@@ -243,6 +243,29 @@
       "file": "docs/features/tft-backlight-pwm/tasks/t10-recover-the-readable-brightness-slot.md",
       "status": "done",
       "step": "COMMIT"
+    },
+    {
+      "id": "T11",
+      "title": "Keep telemetry logging after a settings-only failure",
+      "layer": "app",
+      "deps": [
+        "T7",
+        "T10"
+      ],
+      "acs": [
+        "AC-06",
+        "AC-07"
+      ],
+      "dod": "A cleanly closable short settings write leaves the active CSV open. A volume failure still triggers recovery.",
+      "files_hint": [
+        "firmware/stm32-hub/app/brightness_store.h",
+        "firmware/stm32-hub/app/brightness_store.cpp",
+        "firmware/stm32-hub/app/sd_logger_task.cpp",
+        "test/brightness_store_test.cpp"
+      ],
+      "file": "docs/features/tft-backlight-pwm/tasks/t11-keep-telemetry-logging-after-a-settings-only-failure.md",
+      "status": "done",
+      "step": "COMMIT"
     }
   ]
 }
