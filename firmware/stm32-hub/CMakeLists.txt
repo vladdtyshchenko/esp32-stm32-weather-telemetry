@@ -58,7 +58,14 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     app/logger_task.cpp
     app/display_task.cpp
     app/telemetry_state.cpp
+    app/telemetry_snapshot.cpp
     app/sd_logger_task.cpp
+    app/sd_logger_arbitration.cpp
+    app/backlight_pwm.cpp
+    app/backlight_controller.cpp
+    app/brightness_slot.cpp
+    app/brightness_store.cpp
+    app/startup_brightness.cpp
     sd/sd_card.cpp
     sd/sd_disk.cpp
 )

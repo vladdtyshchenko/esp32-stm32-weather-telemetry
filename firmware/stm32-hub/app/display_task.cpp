@@ -2,6 +2,10 @@
 
 #include <cstdio>
 
+#include "backlight_controller.h"
+#include "backlight_pwm.h"
+
+#include <atomic>
 #include "cmsis_os2.h"
 #include "logger_task.h"
 #include "main.h"
@@ -9,16 +13,26 @@
 #include "sd_logger_task.h"
 #include "st7735_display.h"
 #include "telemetry_state.h"
+#include "startup_brightness.h"
+
+extern "C" osThreadId_t backlightControllerHandle;
 
 namespace {
 
 constexpr uint32_t kRefreshIntervalMs = 1000;
+constexpr uint32_t kButtonSampleTicks = 5;
+constexpr uint32_t kControlsReady = 1u;
+std::atomic<uint8_t> controlLevel{100};
+
+bool userButtonPressed() {
+    // B1 shorts PC13 to ground. The board supplies the pull-up.
+    return HAL_GPIO_ReadPin(USER_BUTTON_GPIO_Port, USER_BUTTON_Pin) == GPIO_PIN_RESET;
+}
 
 St7735Display display(&hspi2,
                       { TFT_CS_GPIO_Port,  TFT_CS_Pin  },
                       { TFT_DC_GPIO_Port,  TFT_DC_Pin  },
-                      { TFT_RST_GPIO_Port, TFT_RST_Pin },
-                      { TFT_BL_GPIO_Port,  TFT_BL_Pin  });
+                      { TFT_RST_GPIO_Port, TFT_RST_Pin });
 
 // Layout lives in one block so each milestone can add its zones without
 // hunting for numbers inside draw calls. Zone 1 (values) sits above y = 86;
@@ -252,14 +266,15 @@ void drawAll(const TelemetrySnapshot& snap) {
 
 void app_display_init(void) {
     if (!display.init()) {
-        app_log_direct("ST7735 init reported SPI errors\r\n");
+        app_log("ST7735 init reported SPI errors\r\n");
     }
 
     drawFrame();
     // An empty snapshot reads as valid == false, so the placeholders come from
     // the same path the live values will: no separate "nothing yet" branch.
     drawAll(TelemetrySnapshot{});
-    app_log_direct("ST7735 frame drawn\r\n");
+    app_backlight_controller_enable(app_startup_brightness_wait());
+    app_log("ST7735 frame drawn\r\n");
 }
 
 void app_display_task(void) {
@@ -268,4 +283,22 @@ void app_display_task(void) {
     drawAll(snap);
 
     osDelay(kRefreshIntervalMs);
+}
+
+void app_backlight_controller_enable(uint8_t level) {
+    backlightPwmSet(level);
+    controlLevel.store(level);
+    osThreadFlagsSet(backlightControllerHandle, kControlsReady);
+}
+
+void app_backlight_controller_task() {
+    osThreadFlagsWait(kControlsReady, osFlagsWaitAny, osWaitForever);
+    uint32_t now = osKernelGetTickCount();
+    brightness::BacklightController controller(controlLevel.load(), userButtonPressed(), now);
+    for (;;) {
+        osDelayUntil(now + kButtonSampleTicks);
+        now = osKernelGetTickCount();
+        controller.sample(userButtonPressed(), now, backlightPwmSet,
+                          app_sd_logger_request_brightness);
+    }
 }

@@ -1,15 +1,20 @@
 #include "sd_logger_task.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 
+#include "brightness_store.h"
+#include "startup_brightness.h"
 #include "cmsis_os2.h"
 #include "fatfs.h"
 #include "fixed_point.h"
 #include "logger_task.h"
 #include "sd_card.h"
 #include "sd_disk.h"
-#include "telemetry_state.h"
+#include "FreeRTOS.h"
+#include "task.h"
+#include "sd_logger_arbitration.h"
 
 namespace {
 
@@ -22,21 +27,78 @@ namespace {
 // time, which is all an overflowed stack leaves behind on a part with no MMU.
 FATFS fs;
 FIL file;
+constexpr char kBrightnessPath[] = "/BKLIGHT.BIN";
+static_assert(_MIN_SS == _MAX_SS && _MAX_SS == brightness::Slot{}.size(),
+              "brightness slots must each occupy one logical sector");
+
+bool mountCard();
+
+class FatFsSlotStorage final : public brightness::SlotStorage {
+public:
+    FRESULT open(BYTE mode) {
+        restoreOnly_ = mode == FA_READ;
+        readFailed_ = false;
+        return f_open(&file_, kBrightnessPath, mode);
+    }
+    FRESULT close() { return f_close(&file_); }
+
+    bool size(std::size_t& bytes) override {
+        bytes = f_size(&file_);
+        return true;
+    }
+
+    bool reset() override {
+        return f_lseek(&file_, 0) == FR_OK && f_truncate(&file_) == FR_OK;
+    }
+
+    bool read(unsigned index, brightness::Slot& bytes) override {
+        if (restoreOnly_ && readFailed_) {
+            // The failed read can latch an error in the file and withdraw
+            // the card from service. Reopen before trying the other sector.
+            f_mount(nullptr, USERPath, 0);
+            if (!mountCard() || open(FA_READ) != FR_OK || f_size(&file_) != 2 * bytes.size()) {
+                return false;
+            }
+        }
+        UINT count = 0;
+        const bool readOk = f_lseek(&file_, index * bytes.size()) == FR_OK &&
+                            f_read(&file_, bytes.data(), bytes.size(), &count) == FR_OK &&
+                            count == bytes.size();
+        readFailed_ = !readOk;
+        return readOk;
+    }
+
+    brightness::WriteResult write(unsigned index, const brightness::Slot& bytes) override {
+        UINT count = 0;
+        if (f_lseek(&file_, index * bytes.size()) != FR_OK ||
+            f_write(&file_, bytes.data(), bytes.size(), &count) != FR_OK) {
+            return brightness::WriteResult::kError;
+        }
+        return count == bytes.size() ? brightness::WriteResult::kWritten
+                                     : brightness::WriteResult::kShort;
+    }
+
+    bool sync() override { return f_sync(&file_) == FR_OK; }
+
+private:
+    FIL file_{};
+    bool restoreOnly_ = false;
+    bool readFailed_ = false;
+};
+
+FatFsSlotStorage brightnessStorage;
+brightness::Store brightnessStore(brightnessStorage);
+bool mounted = false;
 
 // True while the volume is mounted and the log file is open, i.e. while a row
 // can actually be written.
 bool logging = false;
 
-// What the display shows for the card. Derived from `logging` in one place at
-// the end of every iteration, so the panel cannot contradict the file: the two
-// can only disagree if this is assigned somewhere else as well.
-SdStatus status = SdStatus::kInit;
+std::atomic<SdStatus> status{SdStatus::kInit};
+SdLoggerArbitration work;
 
-// docs/spec.md §3.4. Kept here rather than beside kStaleThresholdMs in
-// telemetry_state.h, for exactly the reason that header gives for its own
-// choice: that constant has two consumers in different tasks, this one has a
-// single consumer and no business crossing a task boundary.
-constexpr uint32_t kLogIntervalMs = 10000;
+extern "C" osThreadId_t sdLoggerTaskHandle;
+constexpr uint32_t kWorkAvailable = 1u;
 
 // configTICK_RATE_HZ is 1000, so a tick is a millisecond - the same assumption
 // TelemetrySnapshot::ageMs() is written against.
@@ -242,7 +304,7 @@ bool writeAll(const char* text, UINT length) {
     return true;
 }
 
-bool startLogging() {
+bool mountCard() {
     // CubeMX's diskio.c calls disk_initialize once and latches the result:
     // after the first success every later call answers "already initialised"
     // without reaching USER_initialize at all. A card swapped while the hub
@@ -263,6 +325,37 @@ bool startLogging() {
         return false;
     }
 
+    return true;
+}
+
+std::optional<uint8_t> restoreBrightness() {
+    const auto opened = brightnessStorage.open(FA_READ);
+    if (opened != FR_OK) {
+        if (opened != FR_NO_FILE) {
+            reportFailure("brightness open", opened);
+        }
+        return std::nullopt;
+    }
+    const auto level = brightnessStore.restore();
+    const auto closed = brightnessStorage.close();
+    if (closed != FR_OK) {
+        reportFailure("brightness close", closed);
+    }
+    if (closed != FR_OK || !sd_disk_ready()) {
+        f_mount(nullptr, USERPath, 0);
+        mounted = false;
+    }
+    return level;
+}
+
+bool startLogging() {
+    if (!mounted) {
+        mounted = mountCard();
+    }
+    if (!mounted) {
+        return false;
+    }
+    FRESULT res;
     char path[kPathSize];
     if (!chooseLogPath(path, sizeof(path))) {
         return false;
@@ -292,20 +385,49 @@ bool startLogging() {
     return true;
 }
 
-void stopLogging() {
-    // The result is deliberately discarded. This runs only after something has
-    // already failed, and the next interval remounts from scratch anyway - so
-    // there is nothing a close error could change here except to report a
-    // second failure for the same event.
-    f_close(&file);
+void abandonCard() {
+    // Discard FatFs state after an ambiguous operation. f_close would try
+    // to sync again. Unmounting releases the file locks and invalidates the volume.
+    f_mount(nullptr, USERPath, 0);
     logging = false;
+    mounted = false;
+    status.store(SdStatus::kError);
 }
 
-bool writeRow() {
-    TelemetrySnapshot snapshot;
-    app_telemetry_snapshot(snapshot);
+void saveBrightness(uint8_t level) {
+    if (!mounted) {
+        app_log("SD: brightness save skipped (card unavailable)\r\n");
+        return;
+    }
+    const FRESULT opened = brightnessStorage.open(FA_READ | FA_WRITE | FA_OPEN_ALWAYS);
+    if (opened != FR_OK) {
+        reportFailure("brightness open", opened);
+        if (opened == FR_DISK_ERR || opened == FR_NOT_READY || opened == FR_INT_ERR) {
+            abandonCard();
+        }
+        return;
+    }
 
-    const uint32_t now = osKernelGetTickCount();
+    const auto saved = brightnessStore.save(level);
+    if (saved != brightness::SaveResult::kSaved) {
+        app_log("SD: brightness save failed\r\n");
+    }
+    if (saved == brightness::SaveResult::kStorageFailure) {
+        abandonCard();
+        return;
+    }
+
+    // Short writes and verification mismatches can leave the volume usable.
+    const FRESULT closed = brightnessStorage.close();
+    if (closed != FR_OK) {
+        reportFailure("brightness close", closed);
+        abandonCard();
+    }
+}
+
+bool writeRow(const ScheduledRow& entry) {
+    const auto& snapshot = entry.snapshot;
+    const uint32_t now = entry.tick;
     const unsigned long uptimeS = now / kTicksPerSecond;
 
     char row[80];
@@ -317,7 +439,7 @@ bool writeRow() {
                  uptimeS, temperature,
                  static_cast<unsigned long>(snapshot.packet.pressure_pa),
                  static_cast<unsigned>(snapshot.packet.seq),
-                 static_cast<unsigned long>(snapshot.ageMs(now) / kTicksPerSecond));
+                 static_cast<unsigned long>(entry.ageTicks / kTicksPerSecond));
     } else {
         // Nothing has ever been received, and the row says so by leaving the
         // fields empty rather than by not existing. A gap in the file reads as
@@ -349,43 +471,86 @@ bool writeRow() {
 
 } // namespace
 
+void app_telemetry_capture_task(void) {
+    static LogSchedule schedule;
+    osDelayUntil(schedule.next());
+
+    uint32_t tick = 0;
+    if (!schedule.takeDue(osKernelGetTickCount(), tick)) {
+        return;
+    }
+
+    ScheduledRow row{tick, {}};
+    app_telemetry_snapshot(row.snapshot);
+    const uint32_t captured = osKernelGetTickCount();
+    const uint32_t age = row.snapshot.ageMs(captured);
+    const uint32_t lateness = captured - tick;
+    row.ageTicks = age > lateness ? age - lateness : 0;
+
+    taskENTER_CRITICAL();
+    const bool queued = work.postRow(row);
+    taskEXIT_CRITICAL();
+    if (queued) {
+        osThreadFlagsSet(sdLoggerTaskHandle, kWorkAvailable);
+    } else {
+        app_log("SD: telemetry snapshot dropped (queue full)\r\n");
+    }
+}
+
 void app_sd_logger_task(void) {
-    // Anchored rather than delayed: osDelay would add however long a row takes
-    // to every period, and that drift would show in uptime_s itself. The first
-    // deadline is one whole interval out, which also lets the serial monitor
-    // attach before anything is reported.
-    static uint32_t nextRow = osKernelGetTickCount() + kLogIntervalMs;
-
+    static bool startupAttempted = false;
+    if (!startupAttempted) {
+        startupAttempted = true;
+        mounted = mountCard();
+        app_startup_brightness_publish(mounted ? restoreBrightness() : std::nullopt);
+    }
+    static LogSchedule remount;
     const uint32_t now = osKernelGetTickCount();
-    if (static_cast<int32_t>(nextRow - now) <= 0) {
-        // A round that overran its interval resynchronises instead of chasing
-        // the schedule: bunched rows help nobody, and osDelayUntil does not
-        // wait at all for a deadline already past, which would leave this task
-        // spinning through every missed one.
-        nextRow = now + kLogIntervalMs;
-    }
-    osDelayUntil(nextRow);
-    nextRow += kLogIntervalMs;
-
-    // Retried here and nowhere else, which is what docs/spec.md §5 asks for:
-    // the loop's period already is LOG_INTERVAL, so a card that is absent,
-    // swapped or failing gets exactly one attempt per interval without a timer
-    // of its own. Whatever happens below, the radio and the display are other
-    // tasks and never wait on any of it.
-    if (!logging) {
+    if (!logging && static_cast<int32_t>(now - remount.next()) >= 0) {
+        remount.skipPast(now);
         logging = startLogging();
+        if (logging) {
+            status.store(SdStatus::kOk);
+        } else {
+            abandonCard();
+            remount.skipPast(osKernelGetTickCount());
+        }
     }
 
-    if (logging && !writeRow()) {
-        stopLogging();
-    }
+    taskENTER_CRITICAL();
+    const SdLoggerOperation operation = work.begin(logging);
+    taskEXIT_CRITICAL();
 
-    // After both branches, so it reports what actually happened this interval
-    // rather than what was about to be attempted. kInit therefore survives only
-    // until the first row is due, which is exactly what it is for.
-    status = logging ? SdStatus::kOk : SdStatus::kError;
+    if (const auto* row = std::get_if<ScheduledRow>(&operation)) {
+        if (writeRow(*row)) {
+            taskENTER_CRITICAL();
+            work.confirmRow();
+            taskEXIT_CRITICAL();
+        } else {
+            abandonCard();
+            remount.skipPast(osKernelGetTickCount());
+        }
+    } else if (const auto* level = std::get_if<uint8_t>(&operation)) {
+        saveBrightness(*level);
+        if (!mounted) {
+            remount.skipPast(osKernelGetTickCount());
+        }
+    } else {
+        const uint32_t current = osKernelGetTickCount();
+        const uint32_t wait = logging ? osWaitForever : remount.next() - current;
+        if (logging || static_cast<int32_t>(wait) > 0) {
+            osThreadFlagsWait(kWorkAvailable, osFlagsWaitAny, wait);
+        }
+    }
 }
 
 SdStatus app_sd_logger_status() {
-    return status;
+    return status.load();
+}
+
+void app_sd_logger_request_brightness(uint8_t level) {
+    taskENTER_CRITICAL();
+    work.postBrightness(level);
+    taskEXIT_CRITICAL();
+    osThreadFlagsSet(sdLoggerTaskHandle, kWorkAvailable);
 }

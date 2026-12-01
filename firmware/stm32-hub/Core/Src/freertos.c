@@ -31,6 +31,7 @@
 #include "radio_rx_task.h"
 #include "display_task.h"
 #include "sd_logger_task.h"
+#include "backlight_controller.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -111,6 +112,34 @@ const osSemaphoreAttr_t radioIrqSem_attributes = {
 
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
+osThreadId_t backlightControllerHandle;
+
+static void StartBacklightController(void *argument)
+{
+  (void)argument;
+  app_backlight_controller_task();
+}
+
+static const osThreadAttr_t backlightControllerAttributes = {
+  .name = "backlightController",
+  .stack_size = 256 * 4,
+  .priority = osPriorityAboveNormal,
+};
+
+static void StartSnapshotTask(void *argument)
+{
+  (void)argument;
+  for (;;)
+  {
+    app_telemetry_capture_task();
+  }
+}
+
+static const osThreadAttr_t snapshotTaskAttributes = {
+  .name = "snapshotTask",
+  .stack_size = 256 * 4,
+  .priority = osPriorityAboveNormal,
+};
 
 /* USER CODE END FunctionPrototypes */
 
@@ -222,7 +251,15 @@ void MX_FREERTOS_Init(void) {
   sdLoggerTaskHandle = osThreadNew(StartSdLoggerTask, NULL, &sdLoggerTask_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
-  /* add threads, ... */
+  if (osThreadNew(StartSnapshotTask, NULL, &snapshotTaskAttributes) == NULL)
+  {
+    Error_Handler();
+  }
+  backlightControllerHandle = osThreadNew(StartBacklightController, NULL, &backlightControllerAttributes);
+  if (backlightControllerHandle == NULL)
+  {
+    Error_Handler();
+  }
   /* USER CODE END RTOS_THREADS */
 
   /* USER CODE BEGIN RTOS_EVENTS */
@@ -259,6 +296,11 @@ void StartHeartbeatTask(void *argument)
 void StartRadioRxTask(void *argument)
 {
   /* USER CODE BEGIN StartRadioRxTask */
+  if (!app_radio_rx_init())
+  {
+    osThreadExit();
+    return;
+  }
   app_radio_rx_enable_irq();
   /* Infinite loop */
   for(;;)
@@ -296,6 +338,7 @@ void StartLoggerTask(void *argument)
 void StartDisplayTask(void *argument)
 {
   /* USER CODE BEGIN StartDisplayTask */
+  app_display_init();
   /* Infinite loop */
   for(;;)
   {

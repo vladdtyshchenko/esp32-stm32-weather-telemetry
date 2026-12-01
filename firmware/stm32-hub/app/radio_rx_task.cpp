@@ -16,7 +16,6 @@ extern osSemaphoreId_t radioIrqSemHandle;
 
 namespace {
 
-constexpr uint32_t kInitFailHaltDelayMs = 1000;
 // Bounded wait instead of osWaitForever - the only recovery from a lost
 // falling edge. If the STATUS clear in processIncomingPackets() never reaches
 // the chip (a corrupted byte on the wire returns HAL_OK, so this is not even
@@ -94,14 +93,10 @@ void processIncomingPackets(void) {
 
 } // namespace
 
-void app_radio_rx_init(void) {
-    if (!radio.init()) {
-        app_log_direct("NRF24 not found\r\n");
-        while (true) {
-            HAL_Delay(kInitFailHaltDelayMs);
-        }
-    }
-    app_log_direct("NRF24 initialized, listening...\r\n");
+bool app_radio_rx_init(void) {
+    const bool ready = radio.init();
+    app_log(ready ? "NRF24 initialized, listening...\r\n" : "NRF24 not found\r\n");
+    return ready;
 }
 
 void app_radio_rx_task(void) {

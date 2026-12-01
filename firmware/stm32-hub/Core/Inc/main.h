@@ -66,6 +66,8 @@ void Error_Handler(void);
 #define NRF_IRQ_Pin_Pin GPIO_PIN_7
 #define NRF_IRQ_Pin_GPIO_Port GPIOC
 #define NRF_IRQ_Pin_EXTI_IRQn EXTI9_5_IRQn
+#define USER_BUTTON_Pin GPIO_PIN_13
+#define USER_BUTTON_GPIO_Port GPIOC
 #define TFT_BL_Pin GPIO_PIN_8
 #define TFT_BL_GPIO_Port GPIOA
 #define SD_CS_Pin GPIO_PIN_2
