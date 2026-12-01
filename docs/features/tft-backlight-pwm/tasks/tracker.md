@@ -9,7 +9,7 @@ The implementation stage updates Status and Step as tasks progress.
 |---|---|---|---|---|---|---|---|
 | T1 | [Transfer PA8 control to TIM1 PWM](./t01-transfer-pa8-control-to-tim1-pwm.md) | infra | TBD lead | 5h | — | blocked | PA8 scope check requires connected hardware |
 | T2 | [Encode and validate brightness slots](./t02-encode-and-validate-brightness-slots.md) | domain | TBD lead | 4h | — | done | COMMIT |
-| T3 | [Implement restore and alternating-slot writes](./t03-implement-restore-and-alternating-slot-writes.md) | infra | TBD lead | 7h | T2 | in_progress | GATE |
+| T3 | [Implement restore and alternating-slot writes](./t03-implement-restore-and-alternating-slot-writes.md) | infra | TBD lead | 7h | T2 | done | COMMIT |
 | T4 | [Decouple scheduled snapshots from card writes](./t04-decouple-scheduled-snapshots-from-card-writes.md) | app | TBD lead | 7h | — | done | COMMIT |
 | T5 | [Resolve startup brightness before enabling the display](./t05-resolve-startup-brightness-before-enabling-the-display.md) | wiring | TBD lead | 7h | T1, T3, T4 | done | COMMIT |
 | T6 | [Qualify USER releases and publish brightness changes](./t06-qualify-user-releases-and-publish-brightness-changes.md) | app | TBD lead | 5h | T5 | done | COMMIT |

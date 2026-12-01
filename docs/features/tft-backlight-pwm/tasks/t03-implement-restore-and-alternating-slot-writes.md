@@ -9,8 +9,8 @@ files_hint: ["firmware/stm32-hub/app/brightness_store.cpp", "firmware/stm32-hub/
 owner: "TBD lead"
 estimate: "7h"
 context_budget: "M"
-status: "in_progress"
-step: "GATE"
+status: "done"
+step: "COMMIT"
 ---
 
 # T3 — Implement restore and alternating-slot writes
