@@ -28,6 +28,8 @@ gtest_discover_tests(telemetry_tests)
 add_executable(brightness_slot_tests
     brightness_slot_test.cpp
     brightness_store_test.cpp
+    startup_brightness_test.cpp
+    ../firmware/stm32-hub/app/startup_brightness.cpp
     telemetry_snapshot_test.cpp
     ../firmware/stm32-hub/app/telemetry_snapshot.cpp
     ../firmware/stm32-hub/app/brightness_store.cpp

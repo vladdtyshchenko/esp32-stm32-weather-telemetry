@@ -3,7 +3,52 @@
 #include "logger_task.h"
 #include "main.h"
 #include "radio_rx_task.h"
-#include "display_task.h"
+#include "backlight_pwm.h"
+#include "startup_brightness.h"
+
+#include "cmsis_os2.h"
+#include "FreeRTOS.h"
+#include "task.h"
+
+extern "C" osThreadId_t displayTaskHandle;
+
+namespace {
+
+constexpr uint32_t kBrightnessSelected = 1u;
+brightness::StartupBrightness startup;
+
+}  // namespace
+
+void app_startup_brightness_begin(uint32_t start) {
+    startup = brightness::StartupBrightness(start);
+}
+
+void app_startup_brightness_publish(std::optional<uint8_t> level) {
+    taskENTER_CRITICAL();
+    startup.publish(level, HAL_GetTick());
+    taskEXIT_CRITICAL();
+}
+
+void app_startup_brightness_resolve() {
+    for (;;) {
+        taskENTER_CRITICAL();
+        const auto selected = startup.resolve(HAL_GetTick());
+        taskEXIT_CRITICAL();
+        if (selected) {
+            osThreadFlagsSet(displayTaskHandle, kBrightnessSelected);
+            return;
+        }
+        osDelay(1);
+    }
+}
+
+uint8_t app_startup_brightness_wait() {
+    osThreadFlagsWait(kBrightnessSelected, osFlagsWaitAny, osWaitForever);
+    taskENTER_CRITICAL();
+    const uint8_t level = *startup.resolve(HAL_GetTick());
+    taskEXIT_CRITICAL();
+    return level;
+}
 
 void app_init(void) {
     // CubeMX enables EXTI9_5 inside MX_GPIO_Init(), i.e. at the very top of
@@ -12,14 +57,7 @@ void app_init(void) {
     // interrupt source goes live where its consumer is ready - is restored
     // here explicitly and re-applied in StartRadioRxTask().
     app_radio_rx_disable_irq();
-    // Display first: if app_radio_rx_init() halts below, the panel is already
-    // up and showing something rather than random GRAM content. The ~545 ms of
-    // display bring-up no longer sits inside the EXTI window - the pair above
-    // shrinks it to the few MX_*_Init calls between MX_GPIO_Init() and
-    // app_init(). An edge landing in what is left costs nothing: releasing a
-    // null radioIrqSemHandle returns osErrorParameter, and the first drain in
-    // app_radio_rx_task() picks the packet up anyway.
-    app_display_init();
+    backlightPwmStart();
     app_radio_rx_init();
 }
 

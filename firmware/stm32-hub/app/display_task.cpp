@@ -10,6 +10,7 @@
 #include "sd_logger_task.h"
 #include "st7735_display.h"
 #include "telemetry_state.h"
+#include "startup_brightness.h"
 
 namespace {
 
@@ -251,17 +252,16 @@ void drawAll(const TelemetrySnapshot& snap) {
 } // namespace
 
 void app_display_init(void) {
-    backlightPwmStart();
     if (!display.init()) {
-        app_log_direct("ST7735 init reported SPI errors\r\n");
+        app_log("ST7735 init reported SPI errors\r\n");
     }
 
     drawFrame();
     // An empty snapshot reads as valid == false, so the placeholders come from
     // the same path the live values will: no separate "nothing yet" branch.
     drawAll(TelemetrySnapshot{});
-    backlightPwmSet(100);
-    app_log_direct("ST7735 frame drawn\r\n");
+    backlightPwmSet(app_startup_brightness_wait());
+    app_log("ST7735 frame drawn\r\n");
 }
 
 void app_display_task(void) {

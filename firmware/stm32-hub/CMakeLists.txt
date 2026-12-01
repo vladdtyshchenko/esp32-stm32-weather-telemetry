@@ -63,6 +63,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     app/backlight_pwm.cpp
     app/brightness_slot.cpp
     app/brightness_store.cpp
+    app/startup_brightness.cpp
     sd/sd_card.cpp
     sd/sd_disk.cpp
 )

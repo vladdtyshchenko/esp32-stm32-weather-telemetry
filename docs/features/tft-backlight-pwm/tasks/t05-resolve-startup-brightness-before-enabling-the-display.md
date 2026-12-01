@@ -9,8 +9,8 @@ files_hint: ["firmware/stm32-hub/Core/Src/main.c", "firmware/stm32-hub/Core/Src/
 owner: "TBD lead"
 estimate: "7h"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T5 — Resolve startup brightness before enabling the display

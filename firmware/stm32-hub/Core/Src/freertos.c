@@ -31,6 +31,7 @@
 #include "radio_rx_task.h"
 #include "display_task.h"
 #include "sd_logger_task.h"
+#include "startup_brightness.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -119,6 +120,19 @@ static void StartSnapshotTask(void *argument)
     app_telemetry_capture_task();
   }
 }
+
+static void ResolveStartupBrightness(void *argument)
+{
+  (void)argument;
+  app_startup_brightness_resolve();
+  osThreadExit();
+}
+
+static const osThreadAttr_t startupBrightnessAttributes = {
+  .name = "startupBrightness",
+  .stack_size = 256 * 4,
+  .priority = osPriorityAboveNormal,
+};
 
 static const osThreadAttr_t snapshotTaskAttributes = {
   .name = "snapshotTask",
@@ -240,6 +254,10 @@ void MX_FREERTOS_Init(void) {
   {
     Error_Handler();
   }
+  if (osThreadNew(ResolveStartupBrightness, NULL, &startupBrightnessAttributes) == NULL)
+  {
+    Error_Handler();
+  }
   /* USER CODE END RTOS_THREADS */
 
   /* USER CODE BEGIN RTOS_EVENTS */
@@ -313,6 +331,7 @@ void StartLoggerTask(void *argument)
 void StartDisplayTask(void *argument)
 {
   /* USER CODE BEGIN StartDisplayTask */
+  app_display_init();
   /* Infinite loop */
   for(;;)
   {

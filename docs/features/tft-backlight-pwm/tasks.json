@@ -125,7 +125,8 @@
         "test/CMakeLists.txt"
       ],
       "file": "docs/features/tft-backlight-pwm/tasks/t05-resolve-startup-brightness-before-enabling-the-display.md",
-      "status": "todo"
+      "status": "done",
+      "step": "COMMIT"
     },
     {
       "id": "T6",

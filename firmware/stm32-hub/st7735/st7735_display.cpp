@@ -2,6 +2,7 @@
 
 #include "st7735_commands.h"
 #include "font5x7.h"
+#include "cmsis_os2.h"
 
 namespace {
 
@@ -69,17 +70,12 @@ HAL_StatusTypeDef St7735Display::writeData(const uint8_t* buf, size_t n) {
 bool St7735Display::init() {
     bool isWriteSuccess = true;
 
-    // HAL_Delay rather than osDelay throughout: this runs once at start-up, and
-    // HAL_Delay adds an extra tick internally to guarantee its minimum, which
-    // osDelay(1) does not — it only waits for the next tick, which may be
-    // microseconds away and would undercut the 10 us reset pulse.
-    // The cost is ~510 ms of busy-wait (121 ms of reset settling plus the
-    // 390 ms the init table asks for); only strictly lower-priority tasks are
-    // held off by it, and none of them has a deadline this early.
+    // Delaying one extra tick guarantees the panel's minimum wait even
+    // when the call arrives just before a scheduler tick.
     rst_.write(false);
-    HAL_Delay(1);
+    osDelay(2);
     rst_.write(true);
-    HAL_Delay(120);
+    osDelay(121);
 
     select();
     for (const InitStep& step : kInitSequence) {
@@ -90,7 +86,7 @@ bool St7735Display::init() {
             isWriteSuccess = false;
         }
         if (step.delayMs > 0) {
-            HAL_Delay(step.delayMs);
+            osDelay(step.delayMs + 1u);
         }
     }
     deselect();

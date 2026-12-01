@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <cstring>
 
+#include "brightness_store.h"
+#include "startup_brightness.h"
 #include "cmsis_os2.h"
 #include "fatfs.h"
 #include "fixed_point.h"
@@ -25,6 +27,45 @@ namespace {
 // time, which is all an overflowed stack leaves behind on a part with no MMU.
 FATFS fs;
 FIL file;
+constexpr char kBrightnessPath[] = "/BKLIGHT.BIN";
+
+class FatFsSlotStorage final : public brightness::SlotStorage {
+public:
+    FRESULT open(BYTE mode) { return f_open(&file_, kBrightnessPath, mode); }
+    FRESULT close() { return f_close(&file_); }
+
+    bool size(std::size_t& bytes) override {
+        bytes = f_size(&file_);
+        return true;
+    }
+
+    bool reset() override {
+        return f_lseek(&file_, 0) == FR_OK && f_truncate(&file_) == FR_OK;
+    }
+
+    bool read(unsigned index, brightness::Slot& bytes) override {
+        UINT count = 0;
+        return f_lseek(&file_, index * bytes.size()) == FR_OK &&
+               f_read(&file_, bytes.data(), bytes.size(), &count) == FR_OK &&
+               count == bytes.size();
+    }
+
+    bool write(unsigned index, const brightness::Slot& bytes) override {
+        UINT count = 0;
+        return f_lseek(&file_, index * bytes.size()) == FR_OK &&
+               f_write(&file_, bytes.data(), bytes.size(), &count) == FR_OK &&
+               count == bytes.size();
+    }
+
+    bool sync() override { return f_sync(&file_) == FR_OK; }
+
+private:
+    FIL file_{};
+};
+
+FatFsSlotStorage brightnessStorage;
+brightness::Store brightnessStore(brightnessStorage);
+bool mounted = false;
 
 // True while the volume is mounted and the log file is open, i.e. while a row
 // can actually be written.
@@ -240,7 +281,7 @@ bool writeAll(const char* text, UINT length) {
     return true;
 }
 
-bool startLogging() {
+bool mountCard() {
     // CubeMX's diskio.c calls disk_initialize once and latches the result:
     // after the first success every later call answers "already initialised"
     // without reaching USER_initialize at all. A card swapped while the hub
@@ -261,6 +302,35 @@ bool startLogging() {
         return false;
     }
 
+    return true;
+}
+
+std::optional<uint8_t> restoreBrightness() {
+    const auto opened = brightnessStorage.open(FA_READ);
+    if (opened != FR_OK) {
+        if (opened != FR_NO_FILE) {
+            reportFailure("brightness open", opened);
+        }
+        return std::nullopt;
+    }
+    const auto level = brightnessStore.restore();
+    const auto closed = brightnessStorage.close();
+    if (closed != FR_OK) {
+        reportFailure("brightness close", closed);
+        mounted = false;
+        return std::nullopt;
+    }
+    return level;
+}
+
+bool startLogging() {
+    if (!mounted) {
+        mounted = mountCard();
+    }
+    if (!mounted) {
+        return false;
+    }
+    FRESULT res;
     char path[kPathSize];
     if (!chooseLogPath(path, sizeof(path))) {
         return false;
@@ -297,6 +367,7 @@ void stopLogging() {
     // second failure for the same event.
     f_close(&file);
     logging = false;
+    mounted = false;
 }
 
 bool writeRow(const ScheduledRow& entry) {
@@ -372,6 +443,12 @@ void app_telemetry_capture_task(void) {
 }
 
 void app_sd_logger_task(void) {
+    static bool startupAttempted = false;
+    if (!startupAttempted) {
+        startupAttempted = true;
+        mounted = mountCard();
+        app_startup_brightness_publish(mounted ? restoreBrightness() : std::nullopt);
+    }
     static LogSchedule remount;
     const uint32_t now = osKernelGetTickCount();
     if (!logging) {
@@ -383,6 +460,7 @@ void app_sd_logger_task(void) {
         logging = startLogging();
         status.store(logging ? SdStatus::kOk : SdStatus::kError);
         if (!logging) {
+            mounted = false;
             return;
         }
     }
