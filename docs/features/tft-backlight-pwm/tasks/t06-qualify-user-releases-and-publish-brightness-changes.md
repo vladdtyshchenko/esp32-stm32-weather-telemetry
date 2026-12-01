@@ -9,8 +9,8 @@ files_hint: ["firmware/stm32-hub/stm32-hub.ioc", "firmware/stm32-hub/Core/Src/gp
 owner: "TBD lead"
 estimate: "5h"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T6 — Qualify USER releases and publish brightness changes

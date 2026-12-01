@@ -12,7 +12,7 @@ The implementation stage updates Status and Step as tasks progress.
 | T3 | [Implement restore and alternating-slot writes](./t03-implement-restore-and-alternating-slot-writes.md) | infra | TBD lead | 7h | T2 | in_progress | GATE |
 | T4 | [Decouple scheduled snapshots from card writes](./t04-decouple-scheduled-snapshots-from-card-writes.md) | app | TBD lead | 7h | — | done | COMMIT |
 | T5 | [Resolve startup brightness before enabling the display](./t05-resolve-startup-brightness-before-enabling-the-display.md) | wiring | TBD lead | 7h | T1, T3, T4 | done | COMMIT |
-| T6 | [Qualify USER releases and publish brightness changes](./t06-qualify-user-releases-and-publish-brightness-changes.md) | app | TBD lead | 5h | T5 | todo | — |
+| T6 | [Qualify USER releases and publish brightness changes](./t06-qualify-user-releases-and-publish-brightness-changes.md) | app | TBD lead | 5h | T5 | done | COMMIT |
 | T7 | [Arbitrate queued rows and pending brightness saves](./t07-arbitrate-queued-rows-and-pending-brightness-saves.md) | app | TBD lead | 5h | T6 | todo | — |
 | T8 | [Qualify the feature on the NUCLEO and target card](./t08-qualify-the-feature-on-the-nucleo-and-target-card.md) | tests | TBD lead | 8h | T7 | todo | — |
 

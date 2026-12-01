@@ -73,6 +73,7 @@ bool logging = false;
 
 std::atomic<SdStatus> status{SdStatus::kInit};
 SnapshotQueue rows;
+std::optional<uint8_t> pendingBrightness;
 
 extern "C" osThreadId_t sdLoggerTaskHandle;
 constexpr uint32_t kWorkAvailable = 1u;
@@ -487,4 +488,11 @@ void app_sd_logger_task(void) {
 
 SdStatus app_sd_logger_status() {
     return status.load();
+}
+
+void app_sd_logger_request_brightness(uint8_t level) {
+    taskENTER_CRITICAL();
+    pendingBrightness = level;
+    taskEXIT_CRITICAL();
+    osThreadFlagsSet(sdLoggerTaskHandle, kWorkAvailable);
 }

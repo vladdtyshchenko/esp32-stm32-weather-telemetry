@@ -32,6 +32,7 @@
 #include "display_task.h"
 #include "sd_logger_task.h"
 #include "startup_brightness.h"
+#include "backlight_controller.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -112,6 +113,20 @@ const osSemaphoreAttr_t radioIrqSem_attributes = {
 
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
+osThreadId_t backlightControllerHandle;
+
+static void StartBacklightController(void *argument)
+{
+  (void)argument;
+  app_backlight_controller_task();
+}
+
+static const osThreadAttr_t backlightControllerAttributes = {
+  .name = "backlightController",
+  .stack_size = 256 * 4,
+  .priority = osPriorityAboveNormal,
+};
+
 static void StartSnapshotTask(void *argument)
 {
   (void)argument;
@@ -255,6 +270,11 @@ void MX_FREERTOS_Init(void) {
     Error_Handler();
   }
   if (osThreadNew(ResolveStartupBrightness, NULL, &startupBrightnessAttributes) == NULL)
+  {
+    Error_Handler();
+  }
+  backlightControllerHandle = osThreadNew(StartBacklightController, NULL, &backlightControllerAttributes);
+  if (backlightControllerHandle == NULL)
   {
     Error_Handler();
   }

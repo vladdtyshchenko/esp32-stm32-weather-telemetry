@@ -153,7 +153,8 @@
         "test/CMakeLists.txt"
       ],
       "file": "docs/features/tft-backlight-pwm/tasks/t06-qualify-user-releases-and-publish-brightness-changes.md",
-      "status": "todo"
+      "status": "done",
+      "step": "COMMIT"
     },
     {
       "id": "T7",
